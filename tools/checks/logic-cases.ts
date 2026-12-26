@@ -140,7 +140,8 @@ check('operations in progress are recognised', async () => {
 	const dir = folder();
 	const builder = new RepoBuilder().commit('T1', { files: { a: '1\n' } }).commit('T2', { parents: ['T1'], files: { a: '2\n' } })
 		.commit('F1', { parents: ['T1'], files: { b: '1\n' } }).commit('F2', { parents: ['F1'], files: { a: '3\n' } })
-		.branch('main', 'T2').branch('work', 'F2');
+		.commit('S1', { parents: ['F1'] })
+		.branch('main', 'T2').branch('work', 'F2').branch('stacked', 'S1');
 	builder.head = 'work';
 	const hashes = builder.build(dir);
 	const fails = (...args: string[]) => { try { git(dir, ...args); } catch { return; } throw new Error(`git ${args[0]} should have stopped`); };
@@ -158,7 +159,7 @@ check('operations in progress are recognised', async () => {
 		fails('rebase', backend, 'main');
 		const graph = await graphOf(dir);
 		equal([graph.operation, graph.rebasing, graph.head.branch], ['rebase', 'work', undefined], `rebase ${backend}`);
-		assert(names(graph).includes('work'), 'the branch being rebased must stay visible');
+		equal(names(graph), ['main', 'stacked', 'work'], 'the branch being rebased must stay visible, and so must what is entangled with it');
 		git(dir, 'rebase', '--abort');
 	}
 });

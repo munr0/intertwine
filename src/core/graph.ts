@@ -48,16 +48,18 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const { operation, rebasing } = readOperation(dirs.dir);
 	const trunk = findTrunk(refs, options.trunk);
 
+	// While rebasing, HEAD is somewhere on the way, and the branch itself still holds the commits that are yours.
+	const moving = refs.find(ref => ref.full === `refs/heads/${rebasing}`);
+	const yours = [head, ...moving ? [moving.hash] : []];
 	// Related branches: any that contain one of the selected branch's own commits. If a branch has one of
 	// those commits it also has the oldest one below it, so only those need testing, all in one process.
-	const own = trunk ? await run(['rev-list', '--parents', head, `^${trunk.hash}`]) : [];
+	const own = trunk ? await run(['rev-list', '--parents', ...yours, `^${trunk.hash}`]) : [];
 	const related = new Set(await containing(git, bottoms(own), signal));
 	const branches: Branch[] = [];
 	for (const ref of refs) {
 		const isTrunk = ref.full === trunk?.full;
 		const shown = isTrunk || ref.full === headRef || (related.has(ref.full) && !ref.symref)
-			// Its commits are still yours while Git moves them one at a time.
-			|| ref.full === `refs/heads/${rebasing}`;
+			|| ref === moving;
 		if (shown) branches.push({ name: ref.name, hash: ref.hash, remote: ref.remote });
 	}
 
@@ -83,7 +85,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 			const lines = await run(['rev-list', '--boundary', '--stdin'], [...tips, ...notTrunk]);
 			touched = lines.filter(line => line.startsWith('-')).map(line => line.slice(1));
 		}
-		if (!own.length) touched.push(head);
+		if (!own.some(line => line.startsWith(head))) touched.push(head);
 		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
 		commits.push(...line.commits);
 		gaps.push(...line.gaps);

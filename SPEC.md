@@ -27,7 +27,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
   - someone branched off your work earlier
   - someone branched off your work later
   - you rebased onto someone's unmerged work: you see what you share, plus what they have added since
-- **Mid-rebase:** the branch being rebased stays shown, although HEAD is detached. Its commits are still yours, and they are what the rewritten ones slide from.
+- **Mid-rebase:** the branch being rebased stays shown, although HEAD is detached. So do the branches entangled with it. Its commits are still yours, and they are what the rewritten ones slide from.
 - **Trunk is its first-parent line.** Side branches already merged into trunk are finished work, so they are hidden like any other branch, unless a shown branch grew from one. A short stub marks merge commits whose other side is hidden.
 - Branches only. No tags or stashes.
 
