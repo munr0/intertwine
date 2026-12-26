@@ -30,6 +30,7 @@
 		"--vscode-font-weight": "normal",
 		"--vscode-foreground": "#ffffff",
 		"--vscode-list-hoverBackground": "rgba(255, 255, 255, 0.1)",
-		"--vscode-panel-background": "#000000"
+		"--vscode-panel-background": "#000000",
+		"--vscode-textLink-foreground": "#21a6ff"
 	}
 }

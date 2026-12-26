@@ -30,6 +30,7 @@ const shots: Record<string, { scenario: ScenarioName; act?: Act; themes?: Theme[
 	crowd: { scenario: 'crowd' },
 	pulls: { scenario: 'pulls' },
 	continued: { scenario: 'continued' },
+	rebased: { scenario: 'rebased' },
 	fresh: { scenario: 'fresh' },
 	detached: { scenario: 'detached' },
 	alone: { scenario: 'alone' },

@@ -19,15 +19,17 @@ A VS Code extension that shows a live, animated commit graph of only the branche
 
 ## 2. Which branches are shown
 
-Always trunk and the selected branch, plus every local or remote branch that shares at least one non-trunk commit with the selected branch. Everything else is hidden. Nothing is shown just because it exists.
+Always trunk, the selected branch and its remote copy, plus every local or remote branch that shares at least one non-trunk commit with either of the last two. Everything else is hidden. Nothing is shown just because it exists.
 
 - **Trunk:** the `intertwine.trunk` setting, else `origin/HEAD`, else `main`, else `master`. For the last two, prefer the `origin/` ref over the local branch.
 - **Selected branch:** the checked-out branch.
-- **Related branch:** any ref that has a merge-base with the selected branch that is *not* an ancestor of trunk. Check all merge-bases, not just one. This one rule covers:
+- **Its remote copy:** the remote branch that it follows, if that has the same name, else the one with its name, from `origin` first. It is shown even when the two have nothing in common any more, as after a rebase: until you push, that is what others have.
+- **Related branch:** any ref that has a merge-base with the selected branch, or with its remote copy, that is *not* an ancestor of trunk. Check all merge-bases, not just one. This one rule covers:
   - someone branched off your work earlier
   - someone branched off your work later
   - you rebased onto someone's unmerged work: you see what you share, plus what they have added since
-- **Mid-rebase:** the branch being rebased stays shown, although HEAD is detached. So do the branches entangled with it. Its commits are still yours, and they are what the rewritten ones slide from.
+  - you rebased, and others are still on what you had pushed
+- **Mid-rebase, or during a bisect:** the branch it is about stays shown, although HEAD is detached. So do the branches entangled with it. Its commits are still yours, and they are what the rewritten ones slide from.
 - **Trunk is its first-parent line.** Side branches already merged into trunk are finished work, so they are hidden like any other branch, unless a shown branch grew from one. A short stub marks merge commits whose other side is hidden.
 - Branches only. No tags or stashes.
 
@@ -50,7 +52,8 @@ Always trunk and the selected branch, plus every local or remote branch that sha
 - A line never passes through a commit it does not belong to. A merge line visibly ends at the commit that was merged, even when trunk has newer commits.
 - Lanes are reassigned only for branches that changed, so unrelated commits stay still.
 - Show 10 trunk commits below the oldest trunk commit that a shown branch touches (`intertwine.trunkContext`), counted along trunk's first parents. That is the oldest related merge-base, or an older fork point if trunk was merged into a branch since: its line has to end somewhere.
-- Collapse long stretches of trunk that nothing shown touches into one expandable row. Do the same for your own commits that are merged into trunk already, and say that they are. One commit on a branch 300 behind must not show 300 trunk rows.
+- Collapse long stretches of trunk that nothing shown touches into one expandable row. Do the same for your own commits that are merged into trunk already, and say that they are.
+- Fold old copies of your commits on your remote branch into one row, with its name. A copy is the same change, or an older version of a commit that you have since rewritten. What a teammate added or changed there is never folded, and a copy that a shown branch grew from keeps its row. One commit on a branch 300 behind must not show 300 trunk rows.
 - If a limit cuts off history, say so in the graph. Never drop a connection silently.
 - Long branch names are shortened, and never push the commit subject out of view.
 
@@ -75,6 +78,8 @@ A dropdown at the top left of the graph lists local branches, most recently comm
 ## 7. Interaction
 
 - Clicking a commit opens its changes in VS Code's built-in multi-file diff. As in VS Code's own lists, Enter does too, and Space does so without leaving the graph.
+- The commit whose changes are in view is marked in the graph.
+- A right click, or `Ctrl+C` on the focused row, copies a commit's hash.
 - Hovering shows hash, author, date and full message. If there isn't room for all of it, only the message is cut, and it can be scrolled. The details go away after a click and never get stuck over other rows.
 - Everything works from the keyboard.
 
@@ -94,6 +99,8 @@ The graph updates within 1 second of a Git command finishing in the terminal.
 | push | same hash, now on a remote | dashed becomes solid, with no movement |
 | fetch | new remote-only commits | faint commits grow off the shared commit |
 | rebase, amend | rewritten commits get new hashes | matched commits slide to their new positions |
+| rebase, amend of pushed work | the old commits stay on the remote | your new versions come out of the old copies, which fade and fold; undoing it goes back the same way |
+| force-push | nothing has the old copies any more | they fade out, and yours become solid |
 | reset, drop, squash | commits disappear | unmatched commits fade out |
 
 - Rows, dots and lines move together. Text that goes is gone before text that comes appears.
@@ -104,6 +111,7 @@ The graph updates within 1 second of a Git command finishing in the terminal.
 
 1. **Patch ID** (`git patch-id --stable`): same diff, same ID, whatever the parent.
 2. **Fallback:** author + author date + subject. This covers commits whose diff changed while resolving conflicts, and commits with no diff.
+3. **Author + author date:** for an amend that changed both the diff and the message.
 
 Matched pairs slide. Everything else fades.
 
@@ -114,8 +122,8 @@ Matched pairs slide. Everything else fades.
 | Uncommitted changes block a switch | offer **Stash & Switch** or **Cancel**; on Cancel the dropdown returns to the real branch |
 | Branch checked out in another worktree | greyed out in the switcher, with the worktree path |
 | Detached HEAD | switcher shows `detached @ <short hash>`; graph draws from HEAD |
-| Mid-rebase, `git am`, merge, cherry-pick or revert | switcher disabled; graph still updates live |
-| No trunk found | show the selected branch only, with a note naming the setting |
+| Mid-rebase, `git am`, merge, cherry-pick, revert or bisect | switcher disabled, and a note says which; graph still updates live |
+| No trunk found | show the selected branch and its remote copy only, with a note naming the setting |
 | Selected branch has no non-trunk commits | show trunk and the branch tip only |
 | Fetch fails (offline, sign-in) | keep the last state; show a quiet stale indicator |
 | Very large repo | cap trunk history and walk only related refs |
@@ -139,7 +147,7 @@ Matched pairs slide. Everything else fades.
 - Every requirement in Part 1 ships, or is reported as not done.
 - Settle choices yourself and log them in `DECISIONS.md`, one line each. Ask only before something that cannot be undone, or that changes a fixed point below.
 - Tidy, fast, simple code. Few dependencies.
-- Never push this repo. All work stays in local commits. Generated test repos may push, but only to remotes that are local folders. Do not merge to `main` or publish to the Marketplace.
+- Never push this repo, except the branch `rebuild`, which its owner allowed on 26 December 2026. No pull request yet. Generated test repos may push, but only to remotes that are local folders. Do not merge to `main` or publish to the Marketplace.
 
 ### When you discover something
 

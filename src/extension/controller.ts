@@ -2,9 +2,9 @@ import { basename, dirname, resolve } from 'node:path';
 import * as vscode from 'vscode';
 import { Git } from '../core/git.ts';
 import { findDirs, readGraph, type GitDirs, type GraphCache } from '../core/graph.ts';
-import { matchCommits } from '../core/match.ts';
+import { findMoves } from '../core/match.ts';
 import type { FromWebview, Graph, ToWebview } from '../protocol.ts';
-import { openChanges } from './diff.ts';
+import { openChanges, titleOf } from './diff.ts';
 import { Fetcher } from './fetcher.ts';
 import type { GitApi, Repository } from './git-api.ts';
 import { switchBranch } from './switch.ts';
@@ -32,6 +32,11 @@ function terminalFolder(): string | undefined {
 function samePath(a: string, b: string): boolean {
 	const plain = (path: string) => process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
 	return plain(a) === plain(b);
+}
+
+async function copy(hash: string): Promise<void> {
+	await vscode.env.clipboard.writeText(hash);
+	vscode.window.setStatusBarMessage(`$(check) Copied ${hash.slice(0, 7)}`, 3000);
 }
 
 /** Ties the repo to the view: reads the graph, sends it, and acts on what comes back. */
@@ -81,6 +86,10 @@ export class Controller implements vscode.Disposable {
 			// Another terminal, or another folder in the same one, can mean another repo.
 			vscode.window.onDidChangeActiveTerminal(() => this.moved()),
 			vscode.window.onDidChangeTerminalShellIntegration(({ terminal }) => terminal === vscode.window.activeTerminal && this.moved()),
+			vscode.window.tabGroups.onDidChangeTabs(() => this.markOpened()),
+			vscode.window.tabGroups.onDidChangeTabGroups(() => this.markOpened()),
+			// From the menu of a row, which passes on what the row says about itself.
+			vscode.commands.registerCommand('intertwine.copyHash', (row?: { hash?: string }) => row?.hash && copy(row.hash)),
 			vscode.workspace.onDidChangeConfiguration(event => {
 				if (!event.affectsConfiguration('intertwine')) return;
 				this.refresh();
@@ -110,6 +119,7 @@ export class Controller implements vscode.Disposable {
 				this.shown = shown;
 				this.fetcher.follow(shown.repo?.git);
 				this.post(message);
+				this.markOpened();
 			})
 			.finally(() => {
 				this.running = undefined;
@@ -142,8 +152,15 @@ export class Controller implements vscode.Disposable {
 		const shown: Shown = { repo, graph, offered: elsewhere };
 		if (!graph) return [shown, { type: 'empty', text: await this.whyEmpty(repo.git, name) }];
 		const last = this.shown.graph;
-		const moves = last && last !== graph && last.root === graph.root ? await matchCommits(repo.git, last.commits, graph.commits, signal) : [];
+		const moves = last && last !== graph && last.root === graph.root ? await findMoves(repo.git, last.commits, graph.commits, signal, repo.cache.patches) : [];
 		return [shown, { type: 'graph', graph, moves, answered, repo: name, elsewhere, stale: this.fetcher.staleOf(repo.git) }];
+	}
+
+	/** Finds the commit in view by the name of its tab, so this also works for tabs from before a reload. */
+	private markOpened(): void {
+		const names = vscode.window.tabGroups.all.flatMap(({ activeTab }) => activeTab?.label ?? []);
+		const commit = this.shown.graph?.commits.find(commit => !commit.gap && names.some(name => name.startsWith(titleOf(commit))));
+		this.view.tell({ type: 'opened', hash: commit?.hash });
 	}
 
 	private post(message: ToWebview): void {
@@ -235,7 +252,9 @@ export class Controller implements vscode.Disposable {
 
 	private async act(message: FromWebview): Promise<void> {
 		try {
+			if (message.type === 'ready') this.markOpened();
 			if (message.type === 'open-repo') await this.openOffered();
+			if (message.type === 'copy') await copy(message.hash);
 			const { repo, graph } = this.shown;
 			if (!repo || !graph) return;
 			const { git, dirs, source } = repo;

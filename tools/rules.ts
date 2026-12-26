@@ -32,7 +32,7 @@ export function checkPicture(graph: Graph, picture: Picture, open: ReadonlySet<s
 			placeOf.set(commit.hash, commit.hash);
 			continue;
 		}
-		assert(commit.trunk, `${commit.hash} is not on trunk, so it must be drawn`);
+		assert(commit.trunk || commit.copy, `${commit.hash} is neither on trunk nor a copy, so it must be drawn`);
 		hidden.push(commit.hash);
 		if (foldIds.includes(`fold:${commit.hash}`)) {
 			for (const hash of hidden) placeOf.set(hash, `fold:${commit.hash}`);
@@ -107,7 +107,14 @@ export function checkPicture(graph: Graph, picture: Picture, open: ReadonlySet<s
 	}
 
 	// Long untouched stretches of trunk are folded, and what a shown branch touches is not.
-	const touched = new Set([graph.head.hash, ...graph.branches.map(branch => branch.hash), ...graph.commits.filter(commit => !commit.trunk).flatMap(commit => commit.parents)]);
+	const isCopy = (hash: string) => !!byHash.get(hash)?.copy;
+	const remoteLine = new Set<string>();
+	for (let commit = byHash.get(graph.branches.find(branch => branch.name === graph.counterpart)?.hash ?? ''); commit; commit = byHash.get(commit.parents[0])) remoteLine.add(commit.hash);
+	const touched = new Set([
+		graph.head.hash,
+		...graph.branches.filter(branch => branch.name !== graph.counterpart || !isCopy(branch.hash)).map(branch => branch.hash),
+		...graph.commits.filter(commit => !commit.trunk).flatMap(commit => commit.parents.filter(parent => !remoteLine.has(commit.hash) || !isCopy(parent))),
+	]);
 	for (const hash of touched) assert(dots.has(hash), `${hash} is touched, so it must not be folded`);
 	const spine = [...chain(graph.trunk?.hash)];
 	const lastTouched = spine.findLastIndex(place => touched.has(place));
@@ -118,6 +125,9 @@ export function checkPicture(graph: Graph, picture: Picture, open: ReadonlySet<s
 			assert(run < 3 || !consecutive(place), `${run} untouched trunk rows in a row are not folded`);
 		}
 	}
+	// Copies of your own commits are folded, two or more at a time.
+	const loose = graph.commits.map(commit => !!commit.copy && !touched.has(commit.hash) && dots.has(commit.hash));
+	if (!open.size) assert(!loose.some((copy, i) => copy && loose[i + 1]), 'two copies in a row are not folded');
 	function consecutive(place: string): boolean {
 		const at = picture.dots.toSorted((a, b) => a.y - b.y).map(dot => dot.id);
 		const i = at.indexOf(place);

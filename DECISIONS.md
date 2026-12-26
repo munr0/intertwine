@@ -28,7 +28,6 @@ One line each: what was chosen, and why.
 - Trunk context is counted from the oldest trunk commit that is touched, not strictly the merge-base. After merging trunk into a branch, the merge-base is newer than the fork point, and the fork line would have been cut off. Changed in SPEC section 4.
 - The branch being rebased stays shown during a rebase, because HEAD is detached then and your own commits would vanish until the end. Changed in SPEC section 2.
 - A trunk setting that matches no branch counts as "no trunk found" and is reported, instead of silently using another branch.
-- After a full rebase, your old `origin/` branch shares nothing with you except trunk, so section 2 hides it. Kept as written.
 - Logic checks compare 100 random repos with a direct reading of the definitions, and a fifth of them also with the plain Git queries. Windows starts only about 50 processes a second, so using the plain queries for all would take minutes.
 
 ## Layout
@@ -105,12 +104,12 @@ One line each: what was chosen, and why.
 
 - Only commits that aren't on trunk are matched. Trunk isn't rewritten, and with every switch other parts of it come into view.
 - Patch IDs get half a second. If a diff is too big for that, or Git has already cleaned up the old commits, only the fallback is used.
-- An amend that changes both the diff and the message has no match, by the rules in SPEC section 9, so it fades instead of staying. Worth a second look: author and date alone would match it.
+- An amend that changes both the diff and the message has no match, by the rules in SPEC section 9, so it faded at first. Decided with the owner: author and date alone match it now, as a last resort.
 - An early version set `diff.orderFile` to nothing, to undo user config. That makes `git log -p` fail, and the fallback hid it until a check for a reworded commit. `git patch-id --stable` doesn't depend on file order, so it isn't needed.
 
 ## Proving the checks
 
-- `npm run prove` plants 39 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 44 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -174,6 +173,20 @@ Round 5, the last, compared the graph with plain Git after nearly every step and
 - Not changed, because VS Code doesn't tell extensions: focus mode can't bring back a panel tab other than the Terminal, or the focus in the Explorer or the search box.
 - Not changed, as taste: "rebasing" is said twice in the header; nothing says that a bisect is running; for about 0.1 s of a rebase, text that slides can cross text that fades; and a row that gets the focus by Tab shows its details only after the first arrow key.
 - Rounds 3, 4 and 5 all asked why a rebase hides **your own `origin/` branch and the branches stacked on yours**. It is what section 2 says, so it is a choice for whoever owns the spec, and the first one worth a second look.
+
+## Decided with the owner
+
+After the critics' last question, why a rebase hides your own `origin/` branch and whatever is stacked on it:
+
+- **Your branch's remote copy is always shown**, whatever they still have in common, and so are the branches that share its commits. One rule, instead of working out after a reload why the two differ.
+- A branch that follows some other branch, such as one made from `origin/develop`, doesn't count that as its remote copy. The names have to match.
+- **Old copies fold into one row.** Two are enough, since they repeat what is on screen already. A copy is recognised by patch ID, or by author and date if your version is the newer one. If theirs is newer and differs, someone changed your commit, and that has to be seen.
+- The remote copy has the colour of your branch, and the lane next to it.
+- **A rebased commit splits**: the row that was there goes on as your new version, and a twin of it stays behind as the old copy. Both are there from the first frame, in the same place.
+- Known limit: commits that were never pushed leave nothing behind, so a branch stacked on those still disappears when you rebase.
+- The mark on the open commit is found by the name of the diff's tab, which also works after a reload.
+- `git switch` refuses to work during a bisect, so the dropdown is off then too.
+- `ui-view` only checks the copying itself in CI, because it replaces what is on the clipboard.
 
 ## From the first runs on CI
 

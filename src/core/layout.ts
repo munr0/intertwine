@@ -8,12 +8,25 @@ export interface Row {
 	/** Missing for the header of an open fold, which has no dot: the lines just pass by. */
 	lane?: number;
 	commit?: Commit;
-	/** Set on the row that stands for, or heads, a stretch of trunk. `merged` when none of it is on trunk's own line. */
-	fold?: { count: number; open: boolean; merged: boolean };
+	/** Set on the row that stands for, or heads, commits that are folded away. */
+	fold?: Fold;
 	/** The open fold that it is part of. */
 	inside?: string;
 	/** Whose line it is on: `TRUNK`, `SELECTED`, a branch name, or a hash for a merged line with no name. */
 	line: string;
+}
+
+export interface Fold {
+	count: number;
+	open: boolean;
+	/** On trunk's own line, merged into it from yours, or copies of your commits on your remote branch. */
+	kind: 'trunk' | 'merged' | 'copies';
+	/** Every copy is older than your own version. */
+	old: boolean;
+	/** Set when all of it is only on a remote, and it is about copies, where that matters. */
+	remote: boolean;
+	/** The hash of a hidden commit that has the name of your remote branch. */
+	tip?: string;
 }
 
 export interface Edge {
@@ -62,11 +75,13 @@ export const SELECTED = ':selected';
 
 /** Folding fewer rows than this saves too little to hide anything. */
 const MIN_FOLD = 3;
+/** Copies say nothing that your own commits don't, so there two are enough. */
+const MIN_COPIES = 2;
 
 export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memory?: LaneMemory): Layout {
 	const { rows, nodes, spine, folded } = fold(graph, open);
 	const rowOf = new Map(rows.map((row, i) => [row.id, i]));
-	const strips = findStrips(graph, nodes, spine);
+	const strips = findStrips(graph, nodes, spine, folded);
 	const stripOf = new Map(strips.flatMap(strip => strip.nodes.map(node => [node.id, strip] as const)));
 
 	// Lines that a strip doesn't carry itself: merges, whose parent is on another strip.
@@ -101,7 +116,7 @@ export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memo
 	}
 
 	const all = [...strips, ...tracks.values()].filter(strip => strip.top <= strip.bottom);
-	assignLanes(all, memory);
+	assignLanes(all, graph.counterpart, memory);
 	for (const row of rows) {
 		const strip = stripOf.get(row.id);
 		if (strip) {
@@ -133,10 +148,14 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 	const spine = line(graph.trunk?.hash);
 	const selected = line(graph.head.hash);
 
-	const keep = new Set([graph.head.hash, ...graph.branches.map(branch => branch.hash)]);
-	for (const commit of graph.commits) if (!commit.trunk) for (const parent of commit.parents) keep.add(parent);
+	const isCopy = (hash: string) => !!byHash.get(hash)?.copy;
+	const remote = line(graph.branches.find(branch => branch.name === graph.counterpart)?.hash);
+	const keep = new Set([graph.head.hash, ...graph.branches.filter(branch => branch.name !== graph.counterpart || !isCopy(branch.hash)).map(branch => branch.hash)]);
+	// What a shown branch grew from stays, except that copies of your commits fold away along your remote branch.
+	const passes = (commit: Commit, parent: string) => remote.has(commit.hash) && isCopy(parent);
+	for (const commit of graph.commits) if (!commit.trunk) for (const parent of commit.parents) if (!passes(commit, parent)) keep.add(parent);
 	// The end of the history that was loaded has no count, and is never folded away.
-	const foldable = (commit: Commit) => commit.trunk && !keep.has(commit.hash) && !commit.context && !(commit.gap && commit.gap.count === undefined);
+	const foldable = (commit: Commit) => !keep.has(commit.hash) && (commit.copy ? true : commit.trunk && !commit.context && !(commit.gap && commit.gap.count === undefined));
 
 	const rows: Row[] = [];
 	const nodes: Node[] = [];
@@ -145,12 +164,12 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 		rows.push({ id: commit.hash, commit, inside, line: '' });
 		nodes.push({ id: commit.hash, parents: commit.parents, first: commit.parents[0], commit });
 	};
-	// Trunk's own commits and ones that were merged into it don't share a fold: they are on different lines.
-	const own = (commit: Commit) => spine.has(commit.hash);
+	// Each kind is on a line of its own, so they don't share a fold.
+	const kindOf = (commit: Commit) => commit.copy ? 'copies' : spine.has(commit.hash) ? 'trunk' : 'merged';
 	for (let i = 0; i < graph.commits.length;) {
 		const run: Commit[] = [];
-		while (i < graph.commits.length && foldable(graph.commits[i]) && (!run.length || own(run[0]) === own(graph.commits[i]))) run.push(graph.commits[i++]);
-		if (run.length < MIN_FOLD) {
+		while (i < graph.commits.length && foldable(graph.commits[i]) && (!run.length || kindOf(run[0]) === kindOf(graph.commits[i]))) run.push(graph.commits[i++]);
+		if (run.length < (run[0]?.copy ? MIN_COPIES : MIN_FOLD)) {
 			if (!run.length) run.push(graph.commits[i++]);
 			for (const commit of run) show(commit);
 			continue;
@@ -158,8 +177,10 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 		// Named after its oldest commit, so it stays the same fold as trunk grows.
 		const id = `fold:${run.at(-1)!.hash}`;
 		const count = run.reduce((sum, commit) => sum + (commit.gap?.count ?? 1), 0);
-		const merged = !own(run[0]);
-		rows.push({ id, fold: { count, open: open.has(id), merged }, line: '' });
+		const kind = kindOf(run[0]);
+		const old = run.every(({ copy, committed }) => copy && committed <= (byHash.get(copy)?.committed ?? 0));
+		const tip = run.find(commit => graph.branches.some(branch => branch.hash === commit.hash))?.hash;
+		rows.push({ id, fold: { count, open: open.has(id), kind, old, remote: kind === 'copies' && run.every(commit => commit.sync === 'remote'), tip }, line: '' });
 		if (open.has(id)) {
 			for (const commit of run) show(commit, id);
 			continue;
@@ -168,7 +189,7 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 		// Merged commits can be from several branches. The fold follows yours, if it is one of them.
 		const along = run.findLast(commit => selected.has(commit.hash)) ?? run.at(-1)!;
 		nodes.push({ id, parents: run.flatMap(commit => commit.parents), first: along.parents[0] });
-		if (!merged) spine.add(id);
+		if (kind === 'trunk') spine.add(id);
 	}
 	const placeOf = (hash: string) => inFold.get(hash) ?? hash;
 	for (const node of nodes) {
@@ -179,10 +200,13 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 }
 
 /** Splits the graph into lines of first parents. Each keeps one lane from end to end. */
-function findStrips(graph: Graph, nodes: Node[], spine: Set<string>): Strip[] {
+function findStrips(graph: Graph, nodes: Node[], spine: Set<string>, folded: Map<string, string>): Strip[] {
 	const byId = new Map(nodes.map(node => [node.id, node]));
 	const names = new Map<string, string>();
-	for (const branch of graph.branches) if (!names.has(branch.hash)) names.set(branch.hash, branch.name);
+	for (const { hash, name } of graph.branches) {
+		const id = folded.get(hash) ?? hash;
+		if (!names.has(id)) names.set(id, name);
+	}
 	const taken = new Set<string>();
 	const strips: Strip[] = [];
 	const follow = (start: Node | undefined, pinned?: string) => {
@@ -199,13 +223,16 @@ function findStrips(graph: Graph, nodes: Node[], spine: Set<string>): Strip[] {
 	};
 	follow(nodes.find(node => spine.has(node.id)), TRUNK);
 	follow(byId.get(graph.head.hash), SELECTED);
+	// Then your remote branch, so that what others have on it branches off it, and not the other way round.
+	const remote = graph.branches.find(branch => branch.name === graph.counterpart)?.hash ?? '';
+	follow(byId.get(folded.get(remote) ?? remote));
 	nodes.forEach(node => follow(node));
 	return strips;
 }
 
 const wholeId = (strip: Strip) => `${strip.nodes[0].id}..${strip.nodes.at(-1)!.id}`;
 
-function assignLanes(strips: Strip[], memory?: LaneMemory): void {
+function assignLanes(strips: Strip[], remote: string | undefined, memory?: LaneMemory): void {
 	const used: Strip[][] = [];
 	const fits = (strip: Strip, lane: number) => (used[lane] ?? []).every(other => other.bottom < strip.top || other.top > strip.bottom);
 	const place = (strip: Strip, lane: number) => {
@@ -217,7 +244,7 @@ function assignLanes(strips: Strip[], memory?: LaneMemory): void {
 		return memory?.lanes[known?.id ?? strip.key];
 	};
 	const whole = new Set(memory?.whole);
-	// What hasn't changed chooses first, then what has, then what is new.
+	// What hasn't changed chooses first, then what has, then what is new. Of those, your remote branch goes next to yours.
 	const rank = (strip: Strip) => before(strip) === undefined ? 2 : strip.nodes.length && whole.has(wholeId(strip)) ? 0 : 1;
 	const rest: Strip[] = [];
 	for (const strip of strips) {
@@ -226,7 +253,7 @@ function assignLanes(strips: Strip[], memory?: LaneMemory): void {
 		else rest.push(strip);
 	}
 	const ranks = new Map(rest.map(strip => [strip, rank(strip)]));
-	for (const strip of rest.sort((a, b) => ranks.get(a)! - ranks.get(b)! || a.top - b.top)) {
+	for (const strip of rest.sort((a, b) => ranks.get(a)! - ranks.get(b)! || Number(b.name === remote) - Number(a.name === remote) || a.top - b.top)) {
 		const last = before(strip);
 		let lane = last !== undefined && last > 1 && fits(strip, last) ? last : 2;
 		while (!fits(strip, lane)) lane++;

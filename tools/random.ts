@@ -50,6 +50,8 @@ export interface History {
 	/** A local branch name, or a commit name when detached. */
 	head: string;
 	detached: boolean;
+	/** Commits that are only on your remote branch count as copies of yours, except every fifth. */
+	copies: boolean;
 }
 
 /** Branches that fork from anywhere, merges of older commits, remotes ahead, behind or gone. */
@@ -87,7 +89,8 @@ export function randomHistory(pick: Random): History {
 	}
 	const branches = [...refs.keys()].filter(ref => ref.startsWith('refs/heads/')).map(ref => ref.slice(11));
 	const detached = chance(15);
-	return { commits, refs, detached, head: detached ? any() : branches[pick(branches.length)] };
+	const head = detached ? any() : branches[pick(branches.length)];
+	return { commits, refs, detached, head, copies: chance(50) };
 }
 
 export async function randomRepo(dir: string, seed: number): Promise<{ notes: string[] }> {
@@ -120,9 +123,16 @@ export async function randomRepo(dir: string, seed: number): Promise<{ notes: st
 
 /** What the graph should hold, by full ref name and commit. */
 /** `context` is trunk's own line from the oldest touched commit down. */
-export interface Answer { trunk?: string; shown: Set<string>; own: Set<string>; expected: Set<string>; context: Set<string>; localOnly: Set<string>; remoteOnly: Set<string> }
+export interface Answer { trunk?: string; remote?: string; shown: Set<string>; own: Set<string>; expected: Set<string>; context: Set<string>; localOnly: Set<string>; remoteOnly: Set<string> }
 
 const minus = (a: Set<string>, b: Set<string>) => new Set([...a].filter(item => !b.has(item)));
+
+/** The remote branch with the name of yours, from `origin` if there is a choice. No random repo sets one to follow. */
+export function remoteOf(refs: string[], selected: string): string | undefined {
+	const name = selected.replace('refs/heads/', '');
+	const found = name ? refs.filter(ref => ref.startsWith('refs/remotes/') && ref.split('/').slice(3).join('/') === name) : [];
+	return found.find(ref => ref.startsWith('refs/remotes/origin/')) ?? found[0];
+}
 
 /** The definitions in SPEC.md worked out from the raw commit graph, with no Git process at all. */
 export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, string>, head: string, context: number, trunk: string | undefined, selected: string): Answer {
@@ -137,8 +147,10 @@ export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, 
 		return seen;
 	};
 	const onTrunk = trunk ? reach(hashes.get(trunk)!) : new Set<string>();
-	const mine = reach(head);
-	const shown = new Set([trunk, selected].filter(name => name) as string[]);
+	const remote = remoteOf([...hashes.keys()], selected);
+	const yours = [head, ...remote ? [hashes.get(remote)!] : []];
+	const mine = reach(...yours);
+	const shown = new Set([trunk, selected, remote].filter(name => name) as string[]);
 	if (trunk) for (const [ref, hash] of hashes) if ([...reach(hash)].some(item => mine.has(item) && !onTrunk.has(item))) shown.add(ref);
 	const own = minus(reach(head, ...[...shown].map(ref => hashes.get(ref)!)), onTrunk);
 	const expected = new Set(own);
@@ -151,7 +163,7 @@ export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, 
 		};
 		const spine = line(hashes.get(trunk)!);
 		const touched = [...own].flatMap(hash => parents.get(hash)!).filter(hash => !own.has(hash));
-		if (onTrunk.has(head)) touched.push(head);
+		touched.push(...yours.filter(hash => onTrunk.has(hash)));
 		let depth = 0;
 		for (const hash of touched) {
 			const path = line(hash);
@@ -164,7 +176,7 @@ export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, 
 	}
 	const locals = reach(head, ...[...hashes].filter(([ref]) => ref.startsWith('refs/heads/')).map(([, hash]) => hash));
 	const remotes = reach(...[...hashes].filter(([ref]) => ref.startsWith('refs/remotes/')).map(([, hash]) => hash));
-	return { trunk, shown, own, expected, context: below, localOnly: minus(locals, remotes), remoteOnly: minus(remotes, locals) };
+	return { trunk, remote, shown, own, expected, context: below, localOnly: minus(locals, remotes), remoteOnly: minus(remotes, locals) };
 }
 
 /** The graph that the core would read from a repo with this history. */
@@ -175,20 +187,32 @@ export function graphOfHistory(history: History, context = 10): Graph {
 	const answer = fromCommits(parents, history.refs, head, context, trunk, history.detached ? '' : `refs/heads/${history.head}`);
 	const branch = (ref: string): Branch => ({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), hash: history.refs.get(ref)!, remote: ref.startsWith('refs/remotes/') });
 	const branches = [...answer.shown].sort().map(branch);
-	const base = { email: 'sam@example.com', date: 1767603600 };
+	const base = { email: 'sam@example.com', date: 1767603600, committed: 1767603600 };
+	const behind = new Set<string>();
+	if (history.copies && answer.remote) {
+		const below = (from: string, found: Set<string>) => {
+			for (const queue = [from]; queue.length;) {
+				const name = queue.pop()!;
+				if (!found.has(name) && found.add(name)) queue.push(...parents.get(name)!);
+			}
+			return found;
+		};
+		const here = below(head, new Set());
+		for (const name of below(history.refs.get(answer.remote)!, new Set())) if (!here.has(name) && answer.own.has(name) && Number(/\d+/.exec(name)) % 5) behind.add(name);
+	}
 	const commits = history.commits.filter(commit => answer.expected.has(commit.name)).map((commit): Commit => ({
 		...base, hash: commit.name, author: commit.author, subject: `${commit.name} ${commit.message.split('\n')[0]}`, message: commit.message,
 		parents: [...new Set(commit.parents.flatMap((parent, i) => answer.expected.has(parent) ? parent : i ? [] : 'gap:end'))],
 		hidden: commit.parents.filter((parent, i) => i && !answer.expected.has(parent)).length || undefined,
 		sync: answer.localOnly.has(commit.name) ? 'local' : answer.remoteOnly.has(commit.name) ? 'remote' : 'both', trunk: !answer.own.has(commit.name),
-		context: answer.context.has(commit.name) || undefined,
+		context: answer.context.has(commit.name) || undefined, copy: behind.has(commit.name) ? head : undefined,
 	}));
 	if (commits.some(commit => commit.parents.includes('gap:end'))) {
 		commits.push({ ...base, hash: 'gap:end', author: '', subject: '', message: '', parents: [], sync: 'both', trunk: true, gap: {} });
 	}
 	return {
-		root: 'C:/project', head: { hash: head, branch: history.detached ? undefined : history.head }, trunk: trunk && branch(trunk), branches,
-		commits: inOrder(commits, [head, ...branches.filter(item => item.name !== (trunk && branch(trunk).name)).map(item => item.hash)]),
+		root: 'C:/project', head: { hash: head, branch: history.detached ? undefined : history.head }, trunk: trunk && branch(trunk), counterpart: answer.remote && branch(answer.remote).name, branches,
+		commits: inOrder(commits, [head, ...answer.remote ? [history.refs.get(answer.remote)!] : [], ...branches.filter(item => item.name !== (trunk && branch(trunk).name)).map(item => item.hash)]),
 		locals: [...history.refs.keys()].filter(ref => ref.startsWith('refs/heads/')).map(ref => ({ name: ref.slice(11) })),
 	} as Graph;
 }

@@ -1,7 +1,7 @@
 // Draws a layout. Lines and dots are SVG; the text of each row is HTML, for ellipses and keyboard focus.
 
 import { select, type Selection } from 'd3-selection';
-import { edgePath, ROW, SELECTED, TRUNK, type Edge, type Layout, type Row } from '../core/layout.ts';
+import { edgePath, ROW, SELECTED, TRUNK, type Edge, type Fold, type Layout, type Row } from '../core/layout.ts';
 import type { Branch, Commit, Graph } from '../protocol.ts';
 import { byId, el } from './dom.ts';
 import { Clock, Moving } from './motion.ts';
@@ -16,6 +16,7 @@ const DASH = 2 * Math.PI * RADIUS / 4 - GAP;
 export interface Handlers {
 	/** `stay` keeps the keyboard in the graph. */
 	activate(row: Row, stay?: boolean): void;
+	copy(hash: string): void;
 	/** The pointer or the keyboard is on a row. */
 	point(row: Row, element: HTMLElement, how: 'pointer' | 'keyboard'): void;
 	/** It has left. Only what it opened itself should close. */
@@ -50,7 +51,7 @@ const looks = {
 	local: { solid: 0, faint: 0 },
 	remote: { solid: 1, faint: 1 },
 };
-const lookOf = (row: Row) => looks[row.commit?.sync ?? 'both'];
+const lookOf = (row: Row) => looks[row.commit?.sync ?? (row.fold?.remote ? 'remote' : 'both')];
 
 const colours = ['purple', 'orange', 'green', 'red', 'yellow'];
 
@@ -74,6 +75,8 @@ export class Scene {
 	private result?: Layout;
 	/** The row that Tab goes to. */
 	private current?: string;
+	/** The commit whose changes are in view in the editor. */
+	private opened?: string;
 	/** The row that the pointer is on, once it has moved there, and where the pointer was last. */
 	private pointed?: HTMLElement;
 	private pointer = { x: -1, y: -1 };
@@ -100,17 +103,54 @@ export class Scene {
 	 * animation, for a graph that has nothing to do with the last one.
 	 */
 	update(graph: Graph, result: Layout, moves: [string, string][], instant = false): void {
+		const shown = new Set(this.result?.rows.map(row => row.id));
 		this.graph = graph;
 		this.result = result;
 		this.pickColours(result);
+		const stays = new Set(moves.length ? graph.commits.map(commit => commit.hash) : []);
+		const twins = new Map<Item, Item>();
+		const homes = new Map<string, string>();
 		for (const [from, to] of moves) {
 			const key = this.keys.get(from);
 			if (!key) continue;
-			this.keys.delete(from);
+			// Back into an old copy, which is on screen already.
+			if (shown.has(to)) {
+				homes.set(from, to);
+				if (this.current === from) this.current = to;
+				continue;
+			}
+			if (stays.has(from)) twins.set(this.items.get(key)!, this.twin(key, from));
+			else this.keys.delete(from);
 			this.keys.set(to, key);
 			if (this.current === from) this.current = to;
 		}
-		this.place(instant || !this.items.size);
+		// The lines down from what is left behind stay too.
+		for (const line of [...this.lines.values()]) {
+			const from = twins.get(line.from);
+			if (!from) continue;
+			const to = twins.get(line.to) ?? line.to;
+			const key = lineKey(line.edge, from, to);
+			this.lines.set(key, { ...line, key, from, to, at: new Moving({ ...line.at.now }) });
+		}
+		this.place(instant || !this.items.size, homes);
+	}
+
+	/** Leaves an old copy of a commit where it is, when its row and dot go on as your new version. */
+	private twin(key: string, id: string): Item {
+		const { row, at } = this.items.get(key)!;
+		const twin: Item = { key: `row ${++this.made}`, row, leaving: false, at: new Moving({ ...at.now }) };
+		this.items.set(twin.key, twin);
+		this.keys.set(id, twin.key);
+		return twin;
+	}
+
+	markOpened(hash: string | undefined): void {
+		this.opened = hash;
+		this.rows.selectAll<HTMLElement, Item>('.row').call(rows => this.showOpened(rows));
+	}
+
+	private showOpened(rows: Selection<HTMLElement, Item, HTMLElement, unknown>): void {
+		rows.classed('opened', item => item.row.id === this.opened).attr('aria-current', item => item.row.id === this.opened || null);
 	}
 
 	/** However many lanes there are, they never take more than a third of the width. `undefined` when there is nothing to draw, or nowhere. */
@@ -120,7 +160,7 @@ export class Scene {
 	}
 
 	/** Gives everything its new place, and sets it moving. */
-	private place(instant: boolean): void {
+	private place(instant: boolean, homes = new Map<string, string>()): void {
 		const laneWidth = this.laneWidth = this.fitLanes();
 		if (laneWidth === undefined) return;
 		const { rows, edges, width, folded } = this.result!;
@@ -135,6 +175,9 @@ export class Scene {
 			const own = target.get(row.id)!;
 			const fold = row.inside && before(row.inside);
 			if (fold) return { x: own.x, y: fold.y };
+			// A fold comes from the first commit that goes into it.
+			const hidden = row.fold && [...folded].find(([, id]) => id === row.id)?.[0];
+			if (hidden) return before(hidden) ?? own;
 			for (let commit = row.commit; commit; commit = byHash.get(commit.parents[0])) {
 				const found = before(commit.hash);
 				if (found) return found;
@@ -160,15 +203,15 @@ export class Scene {
 		for (const item of this.items.values()) {
 			if (byRow.get(item.row.id) === item) continue;
 			item.leaving = true;
-			// Folded commits go into their fold. The rest fade where they are.
-			item.at.aim({ shown: 0, ...target.get(folded.get(item.row.id) ?? '') });
+			// Folded commits go into their fold, and undone ones into their old copy. The rest fade where they are.
+			const home = homes.get(item.row.id) ?? item.row.id;
+			item.at.aim({ shown: 0, ...target.get(folded.get(home) ?? homes.get(item.row.id) ?? '') });
 		}
 
 		const kept = new Set<Line>();
 		for (const edge of edges) {
 			const [from, to] = [byRow.get(edge.from)!, byRow.get(edge.to)!];
-			// Known by its child, so that it stays the same line when a rebase gives the child a new parent.
-			const key = edge.first ? from.key : `${from.key}>${to.key}`;
+			const key = lineKey(edge, from, to);
 			let line = this.lines.get(key);
 			if (line) {
 				const [last, next] = [line.to.at.now, to.at.now];
@@ -246,7 +289,7 @@ export class Scene {
 			.attr('data-from', line => line.edge.from)
 			.attr('data-to', line => line.edge.to)
 			.classed('leaving', line => line.leaving)
-			.filter(line => !line.leaving)
+			.filter((line, i, all) => !line.leaving || !all[i].style.getPropertyValue('--line'))
 			.style('--line', line => this.colour(line.edge.line));
 
 		this.dots.selectAll<SVGGElement, Item>('g').data(items.filter(item => item.row.lane !== undefined), item => item.key)
@@ -259,8 +302,8 @@ export class Scene {
 			})
 			.attr('data-id', item => item.row.id)
 			.attr('class', item => `${dotClass(item.row, graph)}${item.leaving ? ' leaving' : ''}`)
-			// What is leaving keeps the colour it had.
-			.filter(item => !item.leaving)
+			// What is leaving keeps the colour it had, if it had one.
+			.filter((item, i, all) => !item.leaving || !all[i].style.getPropertyValue('--line'))
 			.style('--line', item => this.colour(item.row.line))
 			.each(function (item) {
 				select(this).select('.back').attr('r', RADIUS + (item.row.id === graph.head.hash ? 3 : 1.5));
@@ -278,10 +321,11 @@ export class Scene {
 			.attr('aria-hidden', item => item.leaving || null)
 			.each((item, i, all) => {
 				all[i].classList.toggle('leaving', item.leaving);
-				if (item.leaving) return;
+				if (item.leaving && all[i].dataset.key) return;
 				all[i].style.setProperty('--line', this.colour(item.row.line));
-				fill(all[i], item.row, graph, names.get(item.row.id) ?? []);
-			});
+				fill(all[i], item.row, graph, names.get(item.row.fold?.tip ?? item.row.id) ?? []);
+			})
+			.call(rows => this.showOpened(rows));
 
 		if (gone) {
 			this.focus(this.current);
@@ -363,6 +407,7 @@ export class Scene {
 		const page = Math.max(1, Math.floor(this.scroll.clientHeight / ROW) - 1);
 		const step: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity };
 		const row = rows[at];
+		if ((event.ctrlKey || event.metaKey) && event.key === 'c' && row?.commit && !row.commit.gap) this.handlers.copy(row.commit.hash);
 		if (event.ctrlKey || event.altKey || event.metaKey || !row) return;
 		if (event.shiftKey && /^Arrow(Up|Down)$/.test(event.key)) {
 			this.handlers.scroll(event.key === 'ArrowDown' ? 40 : -40);
@@ -409,7 +454,7 @@ export class Scene {
 		for (const line of this.colourOf.keys()) if (!lines.has(line)) this.colourOf.delete(line);
 		for (const line of lines) {
 			if (line === TRUNK || line === '') this.colourOf.set(line, 'trunk');
-			else if (line === SELECTED) this.colourOf.set(line, 'selected');
+			else if (line === SELECTED || line === this.graph?.counterpart) this.colourOf.set(line, 'selected');
 			else if (!this.colourOf.has(line)) {
 				const name = line.replace(/^[^/]+\//, '');
 				const start = [...name].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) >>> 0, 7) % colours.length;
@@ -421,6 +466,9 @@ export class Scene {
 		}
 	}
 }
+
+/** A line is known by its child, so that it stays the same one when a rebase gives the child a new parent. */
+const lineKey = (edge: Edge, from: Item, to: Item) => edge.first ? from.key : `${from.key}>${to.key}`;
 
 /** `shown` and `faint` go from 0 to 1. How much a faint one fades depends on the theme, so `style.css` says. */
 const opacity = (shown: number, faint: number) => faint ? `calc(${shown} * (1 - ${faint} * var(--fade)))` : String(shown);
@@ -460,9 +508,15 @@ function branchLabel(name: string, remote = false): HTMLElement {
 	return el('span', 'branch long', el('span', 'start', ...parts, name.slice(cut, -8)), el('span', 'end', name.slice(-8)));
 }
 
+function foldText({ count, kind, old }: Fold, graph: Graph): string {
+	const number = count.toLocaleString();
+	if (kind === 'copies') return `${number} ${old ? 'old ' : ''}copies of your commits`;
+	return `${number} commits ${kind === 'merged' ? 'already merged into' : 'on'} ${graph.trunk!.name}`;
+}
+
 function fill(element: HTMLElement, row: Row, graph: Graph, names: Branch[]): void {
 	const { commit, fold } = row;
-	const text = fold ? `${fold.count.toLocaleString()} commits ${fold.merged ? 'already merged into' : 'on'} ${graph.trunk!.name}`
+	const text = fold ? foldText(fold, graph)
 		: commit!.gap?.count ? `${commit!.gap.count.toLocaleString()} more commits are not shown`
 			: commit!.gap ? 'Older history is not shown'
 				: commit!.subject || '(no message)';
@@ -472,11 +526,13 @@ function fill(element: HTMLElement, row: Row, graph: Graph, names: Branch[]): vo
 		...names.map(branch => branch.name),
 	];
 	// Rebuilding only what changed keeps hover and selection steady.
-	const key = JSON.stringify([text, labels, commit?.author, commit?.sync, isHead, fold?.open]);
+	const key = JSON.stringify([row.id, text, labels, commit?.author, commit?.sync, isHead, fold?.open]);
 	if (element.dataset.key === key) return;
 	element.dataset.key = key;
 	element.className = `row ${fold ? 'fold' : commit!.gap ? 'gap' : commit!.sync}${isHead ? ' head' : ''}`;
 	if (fold) element.setAttribute('aria-expanded', String(fold.open));
+	// For the menu that VS Code shows on a right click.
+	if (commit && !commit.gap) element.dataset.vscodeContext = JSON.stringify({ webviewSection: 'commit', hash: commit.hash });
 	const label = commit && !commit.gap ? [...labels, text, commit.author, syncText[commit.sync]].join(', ') : text;
 	element.setAttribute('aria-label', label);
 	// HEAD alone doesn't say where you are, so the first branch there is named too.

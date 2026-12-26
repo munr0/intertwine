@@ -19,9 +19,10 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Trunk, the selected branch, and every branch sharing a commit that isn't on trunk; nothing else | Done | `logic` "random repos match the plain queries" (100 random repos against the definitions, a fifth also against the plain Git queries) |
 | Trunk: the setting, else `origin/HEAD`, else `main`, else `master`, `origin/` first | Done | `logic-cases` "trunk setting wins, then origin/HEAD, then main, then master" |
 | The selected branch is the checked-out one | Done | `logic` "random repos match the plain queries", `ui-switcher` "picking a branch checks it out, and the rest of VS Code follows" |
+| Your branch's remote copy, always, and the branches on it | Done | `logic-cases` "the remote copy of your branch is always shown, and no other", `logic` "random repos match the plain queries" |
 | Every merge-base counts, not just one | Done | `logic` "random repos match the plain queries" |
-| Someone branched off earlier, later, or you rebased onto their work | Done | `ui-view` "it shows the entangled branches, and not the unrelated one", `logic-cases` "a remote branch with the same name but no shared work is hidden" |
-| Mid-rebase, the branch being rebased and those entangled with it stay | Done | `logic-cases` "operations in progress are recognised", `timed-live` "a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view" |
+| Someone branched off earlier, later, or you rebased onto their work | Done | `ui-view` "it shows the entangled branches, and not the unrelated one", `logic-cases` "the remote copy of your branch is always shown, and no other" |
+| Mid-rebase or mid-bisect, the branch it is about and those entangled with it stay | Done | `logic-cases` "operations in progress are recognised", `timed-live` "a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view" |
 | Trunk is its first-parent line; merged side branches are hidden | Done | `logic` "random repos match the plain queries", `screenshots` (`pulls`) |
 | A stub marks merges whose other side is hidden | Done | `picture-page` "a merge has a stub only when its other side is hidden" |
 | No tags or stashes | Done | `logic-cases` "tags and stashes are never shown" |
@@ -46,6 +47,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | 10 trunk commits below the oldest touched one (`intertwine.trunkContext`) | Done | `logic` "random repos match the plain queries", `documents` "the settings have the defaults that Part 1 gives", `ui-view` "a setting takes effect at once" |
 | Long untouched trunk folds into one expandable row | Done | `picture-page` "one commit 300 behind does not show 300 rows, and the fold opens and closes", `picture-layout` "unfolding shows the commits, and still follows every rule" |
 | Your own merged commits fold too, and say so | Done | `picture-page` "commits of yours that are merged already are not called trunk, and a detached HEAD says where it is" |
+| Old copies on your remote branch fold into one row; what others did there never does | Done | `picture-page` "after a rebase, old copies are one row, and what others did is not folded", `logic-cases` "older copies of your commits on the remote are recognised, and changes by others are not", `picture-layout` "random graphs follow every rule" |
 | A limit that cuts history says so and drops no connection | Done | `logic-cases` "limits say what they left out and never drop a connection", `logic-cases` "a shallow clone says its history is cut", `picture-page` "history that a limit cut off is said in the graph" |
 | Long names are shortened and never push the subject out | Done | `picture-page` "long branch names are shortened and never push the subject out of view" |
 
@@ -80,6 +82,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Clicking opens the multi-file diff | Done | `ui-view` "clicking a commit opens its changes in the multi-file diff" |
 | Enter does too, and Space does without leaving the graph | Done | `ui-view` "the arrow keys and Enter work as soon as the view has focus", `ui-view` "Space opens a commit and leaves the keyboard in the graph" |
 | Hovering shows hash, author, date and full message; only a long message is cut | Done | `picture-page` "ordinary details fit beside a terminal in a panel of the usual size", `picture-page` "hovering shows the details, and they never stay behind", `ui-view` "hovering shows the details in a real window" |
+| The commit whose changes are in view is marked, and a hash can be copied | Done; the copying itself only runs in CI, to leave your clipboard alone | `ui-view` "the commit in the editor is marked in the graph, and its menu copies the hash", `picture-page` "the commit whose changes are open is marked, and its hash can be copied" |
 | Details go away after a click and never get stuck | Done | `picture-page` "hovering shows the details, and they never stay behind", `picture-page` "a very long message can be read to its end, and never blocks the rows below", `picture-page` "rows that move under a pointer that is still do not open details" |
 | Everything works from the keyboard | Done | `picture-page` "everything works from the keyboard", `ui-view` "the arrow keys and Enter work as soon as the view has focus" |
 
@@ -102,12 +105,13 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Push: dashed becomes solid, with no movement | Done | `motion` "push: dashed becomes solid, and nothing moves", `timed-motion` "commit, push and fetch are animated in a real window" |
 | Fetch: faint commits grow off the shared one | Done | `motion` "fetch: faint commits grow off the shared commit", `timed-motion` "commit, push and fetch are animated in a real window" |
 | Rebase and amend: matched commits slide | Done | `motion` "rebase: every commit slides to its new place, and its line follows", `motion` "amend: the commit stays where it is and changes its text", `timed-motion` "a rebase slides every commit to its new place in a real window", `timed-motion` "a slow rebase is one movement too, not a show of its steps" |
+| Pushed work that is rebased splits, folds, and is cleared by a push; undoing it joins | Done | `motion` "rebase of pushed work: it splits, the old copies fold away, and a push clears them", `motion` "undoing a rebase slides the commits back" |
 | Reset, drop and squash: unmatched commits fade | Done | `motion` "reset: the commits that are gone fade out where they were", `motion` "drop and reorder: the dropped commit fades, and the rest slide", `motion` "squash: one commit is left, and the others fade into nothing" |
 | Old text never lies over new text | Done | `motion` "switching to another branch never puts old text over new" |
 | Rows, dots and lines move together | Done | `motion` "rebase: every commit slides to its new place, and its line follows" (every frame) |
 | A change mid-animation goes on smoothly | Done | `motion` "a change in the middle of another goes on from where things are" |
 | Reduced motion applies changes at once | Done | `motion` "with reduced motion, changes apply at once" |
-| Matching by patch ID, then by author, date and subject | Done | `logic-cases` "rewritten commits are matched by patch, then by author, date and subject" |
+| Matching by patch ID, then by author, date and subject, then by author and date | Done | `logic-cases` "older copies of your commits on the remote are recognised, and changes by others are not", `logic-cases` "rewritten commits are matched by patch, then by author, date and subject" |
 
 ## 10. Edge cases
 
@@ -116,8 +120,8 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Changes in the way: **Stash & Switch** or **Cancel** | Done | `ui-switcher` "Cancel leaves everything as it was", `ui-switcher` "Stash & Switch puts the changes aside and switches", `ui-switcher` "a new file that is in the way is stashed too" |
 | A branch in another worktree is greyed out, with its path | Done | `ui-switcher` "a branch in another worktree is greyed out, with its path" |
 | Detached HEAD shows `detached @ <short hash>` | Done | `timed-live` "the graph follows every Git command within a second", `picture-page` "the dropdown lists branches in order, and the arrow keys only browse" |
-| Mid-rebase, `git am`, merge, cherry-pick or revert: dropdown off, graph live | Done | `logic-cases` "operations in progress are recognised", `timed-live` "a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view" (all but `git am`) |
-| No trunk: only the selected branch, and a note naming the setting | Done | `logic-cases` "no trunk: only the selected branch", `picture-page` "odd text is shown as it is" |
+| Mid-rebase, `git am`, merge, cherry-pick, revert or bisect: dropdown off, graph live | Done | `logic-cases` "operations in progress are recognised", `timed-live` "a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view" (all but `git am` and bisect) |
+| No trunk: only the selected branch and its remote copy, and a note naming the setting | Done | `logic-cases` "no trunk: only the selected branch", `picture-page` "odd text is shown as it is" |
 | No commits of its own: trunk and the tip | Done | `logic-cases` "a branch with no commits of its own shows trunk and its tip" |
 | A failed fetch keeps the graph, with a quiet note | Done | `ui-fetch` "a failed fetch keeps the graph and shows a quiet note, until one works" |
 | A very large repo | Done | `logic-cases` "3,000 unrelated branches do not slow it down", `logic-cases` "limits say what they left out and never drop a connection" |

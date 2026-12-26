@@ -37,9 +37,9 @@ export class Switcher {
 		select.addEventListener('blur', () => { select.value = this.actual; });
 	}
 
-	update({ head, locals, operation, rebasing }: Graph, answered = 0): void {
+	update({ head, locals, operation, onBranch }: Graph, answered = 0): void {
 		const { select } = this;
-		const detached = rebasing ? `${rebasing} (rebasing)` : `detached @ ${head.hash.slice(0, 7)}`;
+		const detached = onBranch ? `${onBranch} (${operation === 'bisect' ? 'bisecting' : 'rebasing'})` : `detached @ ${head.hash.slice(0, 7)}`;
 		const options = [
 			...head.branch ? [] : [{ value: '', text: detached, disabled: false }],
 			...locals.map(({ name, worktree }) => ({ value: name, text: worktree ? `${name} (in ${worktree})` : name, disabled: !!worktree })),

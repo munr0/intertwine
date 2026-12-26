@@ -205,6 +205,7 @@ button:focus-visible {
 /* On its way out: no longer there for the pointer. */
 .leaving { pointer-events: none; }
 
+.row.opened { background: var(--vscode-list-inactiveSelectionBackground); }
 .row:hover { background: var(--vscode-list-hoverBackground); }
 
 .row:focus-visible {
@@ -334,6 +335,11 @@ button:focus-visible {
 }
 
 .vscode-high-contrast #details { box-shadow: none; }
+
+.vscode-high-contrast .row.opened {
+	outline: 1px solid var(--vscode-contrastActiveBorder);
+	outline-offset: -1px;
+}
 
 .vscode-high-contrast .row:hover {
 	outline: 1px dashed var(--vscode-contrastActiveBorder);

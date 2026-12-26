@@ -2,7 +2,7 @@
 // commands; the page's clock is stopped and moved by hand, so the numbers are exact on any machine.
 
 import { Git } from '../../src/core/git.ts';
-import { matchCommits, type Move } from '../../src/core/match.ts';
+import { findMoves, type Move } from '../../src/core/match.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
 import { GraphPage, openBrowser, type Sample } from '../page.ts';
@@ -260,7 +260,7 @@ async function rewrite(where: GraphPage, scenario: Scenario, act: () => void) {
 	const before = await where.sample();
 	act();
 	const graph = await graphOf(scenario.dir);
-	const moves = await matchCommits(new Git(scenario.dir), old.commits, graph.commits);
+	const moves = await findMoves(new Git(scenario.dir), old.commits, graph.commits);
 	const samples = await play(where, graph, moves);
 	return { before, moves, samples, old, graph };
 }
@@ -274,14 +274,39 @@ function assertSlides(before: Sample, samples: Sample[], [from, to]: Move): void
 	assert(!samples[0].dots[from], 'the old hash must be gone, not beside the new one');
 }
 
+/** A commit that was pushed: your new version comes out of the old copy, which stays, or goes into a fold. */
+function assertSplits(before: Sample, samples: Sample[], [from, to]: Move): void {
+	const start = before.dots[from];
+	for (const id of [from, to]) assert(near(samples[0].dots[id].y, start.y) && near(samples[0].dots[id].x, start.x) && samples[0].dots[id].scale === 1, `${id.slice(0, 9)} must start where the old one was`);
+	const dots = [start, ...track(samples, to)];
+	assert(dots.every(dot => dot.scale === 1), `${to.slice(0, 9)} must stay visible all the way`);
+	assertSmooth(dots.map(dot => dot.y), `y of ${to.slice(0, 9)}`);
+	const old = track(samples, from).filter(dot => dot);
+	assertSmooth([start, ...old].map(dot => dot.y), `y of the old ${from.slice(0, 9)}`);
+}
+
+/** The other way round. */
+function assertJoins(before: Sample, samples: Sample[], [from, to]: Move): void {
+	const dots = [before.dots[from], ...track(samples, from).filter(dot => dot)];
+	assert(rising(dots.map(dot => -dot.scale)) && dots.at(-1)!.scale < 0.1, `${from.slice(0, 9)} must fade`);
+	assertSmooth(dots.map(dot => dot.y), `y of ${from.slice(0, 9)}`);
+	assert(Math.abs(dots.at(-1)!.y - samples.at(-1)!.dots[to].y) < 12, `${from.slice(0, 9)} must go into ${to.slice(0, 9)}`);
+}
+
+function assertMoves({ before, samples, moves, graph }: Awaited<ReturnType<typeof rewrite>>): void {
+	// An old copy that was in a fold has no place of its own to go back into, so then your commit simply takes over.
+	for (const move of moves) (graph.commits.some(commit => commit.hash === move[0]) ? assertSplits : before.dots[move[1]] ? assertJoins : assertSlides)(before, samples, move);
+}
+
 const search = build('rebase');
 const wide = await GraphPage.open(browser, { frozen: true, height: 700 });
 
 check('rebase: every commit slides to its new place, and its line follows', async () => {
-	// Hidden by the rebase, as section 2 says, so its commit is free to move.
-	const { before, moves, samples } = await rewrite(wide, search, () => git(search.dir, 'rebase', '-q', 'origin/main'));
+	const played = await rewrite(wide, search, () => git(search.dir, 'rebase', '-q', 'origin/main'));
+	const { before, moves, samples, graph } = played;
 	equal(moves.length, 3, 'matched commits');
-	for (const move of moves) assertSlides(before, samples, move);
+	equal(graph.commits.filter(commit => commit.copy).map(commit => commit.hash), [search.commits.get('F1')], 'only the first was pushed, so only that stays');
+	assertMoves(played);
 	const [oldest] = moves.find(([from]) => from === search.commits.get('F1'))!.slice(1);
 	const ends = samples.map(sample => sample.lines.find(line => line.from === oldest)!.end);
 	const old = before.lines.find(line => line.from === search.commits.get('F1'))!.end;
@@ -321,10 +346,39 @@ check('squash: one commit is left, and the others fade into nothing', async () =
 		git(search.dir, 'reset', '-q', '--soft', 'origin/main');
 		git(search.dir, 'commit', '-q', '-m', 'All in one');
 	});
-	equal(graph.commits.filter(commit => !commit.trunk).length, 1, 'commits left');
-	const gone = old.commits.filter(commit => !commit.trunk).map(commit => commit.hash);
+	const pushed = search.commits.get('F1');
+	equal(graph.commits.filter(commit => !commit.trunk).map(commit => commit.hash).sort(), [graph.head.hash, pushed].sort(), 'commits left');
+	const gone = old.commits.filter(commit => !commit.trunk && commit.hash !== pushed).map(commit => commit.hash);
 	assert(gone.every(hash => !samples.at(-1)!.dots[hash]), 'the old ones must go');
 	assert(track(samples, graph.head.hash)[0].scale === 0 && track(samples, graph.head.hash).at(-1)!.scale === 1, 'the new one must grow in');
+});
+
+check('rebase of pushed work: it splits, the old copies fold away, and a push clears them', async () => {
+	const pushed = build('rebase');
+	const git_ = (...args: string[]) => git(pushed.dir, ...args);
+	git_('push', '-q', 'origin', 'search');
+	git_('fetch', '-q');
+	const played = await rewrite(wide, pushed, () => git_('rebase', '-q', 'origin/main'));
+	equal([played.moves.length, played.graph.commits.filter(commit => commit.copy).length], [3, 3], 'pairs, and copies');
+	assertMoves(played);
+	const fold = `fold:${pushed.commits.get('F1')}`;
+	const names = ['F1', 'F2', 'F3'].map(name => pushed.commits.get(name)!);
+	const end = played.samples.at(-1)!;
+	assert(end.dots[fold] && names.every(hash => !end.dots[hash]), 'the old copies must end up in one fold');
+	assert(names.every(hash => Math.abs(played.samples.at(-2)!.dots[hash].y - end.dots[fold].y) < 24), 'and go into it');
+	equal(await wide.page.locator('.row.fold', { hasText: 'copies' }).innerText(), 'origin/search\n3 old copies of your commits', 'its text');
+
+	pushFromTeammate(pushed.remote!, 'search', 'By a teammate');
+	const theirs = await rewrite(wide, pushed, () => git_('fetch', '-q'));
+	const tip = git_('rev-parse', 'origin/search');
+	assert(theirs.samples.at(-1)!.dots[tip]?.scale === 1 && theirs.samples.at(-1)!.dots[fold], 'a teammate\'s commit must show, on top of the fold');
+
+	const cleared = await rewrite(wide, pushed, () => git_('push', '-q', '-f', 'origin', 'search'));
+	const last = cleared.samples.at(-1)!;
+	assert(!last.dots[tip] && !last.dots[fold], 'a push must clear what it replaced');
+	assertOthersCalm(cleared.before, cleared.samples);
+	equal(await wide.page.locator('.row.local').count(), 0, 'commits that are not pushed');
+	await wide.show(await graphOf(search.dir));
 });
 
 check('undoing a rebase slides the commits back', async () => {
@@ -333,16 +387,16 @@ check('undoing a rebase slides the commits back', async () => {
 	const { moves } = await rewrite(wide, search, () => git(dir, 'rebase', '-q', 'origin/main'));
 	const back = await rewrite(wide, search, () => git(dir, 'reset', '-q', '--hard', 'ORIG_HEAD'));
 	equal(back.moves.map(([from, to]) => `${to}>${from}`).sort(), moves.map(([from, to]) => `${from}>${to}`).sort(), 'the same pairs, the other way round');
-	for (const move of back.moves) assertSlides(back.before, back.samples, move);
+	assertMoves(back);
 
-	// Someone else's commit on top of yours comes into view with it, and must grow off it.
+	// Someone else's commit on top of what you pushed is there all along.
 	git(dir, 'push', '-q', '-f', 'origin', 'search');
 	const theirs = pushFromTeammate(search.remote!, 'search', 'On top of yours');
 	git(dir, 'fetch', '-q');
 	git(dir, 'rebase', '-q', 'origin/main');
 	const again = await rewrite(wide, search, () => git(dir, 'reset', '-q', '--hard', 'ORIG_HEAD'));
-	const [yours] = again.moves.find(([, to]) => to === search.commits.get('F3'))!;
-	assert(near(again.samples[0].dots[theirs].y, again.before.dots[yours].y), 'it must start at the commit it is on');
+	assertMoves(again);
+	assert([again.before, ...again.samples].every(sample => sample.dots[theirs]?.scale === 1), 'a teammate\'s commit must stay in view');
 	// Old and new at once: each needs a dot of its own.
 	const both = await rewrite(wide, search, () => {
 		git(dir, 'branch', 'backup');

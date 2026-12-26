@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Branch, Commit, Graph, LocalBranch, Operation, Sync } from '../protocol.ts';
 import type { Git } from './git.ts';
+import { matchCommits, type PatchIds } from './match.ts';
 
 export interface GraphOptions {
 	/** The `intertwine.trunk` setting. */
@@ -20,12 +21,12 @@ export interface GraphOptions {
 	signal?: AbortSignal;
 }
 
-export interface GraphCache { key?: string; graph?: Graph }
+export interface GraphCache { key?: string; graph?: Graph; patches?: PatchIds }
 
 /** Where Git keeps this repo's files. In a linked worktree, `dir` and `common` differ. */
 export interface GitDirs { root: string; dir: string; common: string }
 
-interface Ref extends Branch { full: string; date: number; worktree: string; symref: string }
+interface Ref extends Branch { full: string; date: number; worktree: string; symref: string; upstream: string }
 
 export async function findDirs(git: Git): Promise<GitDirs | undefined> {
 	const paths = await git.maybe(['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir']);
@@ -47,10 +48,10 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		listRefs(git, signal),
 	]);
 	if (!position) return undefined;
-	const { operation, rebasing } = readOperation(dirs.dir);
+	const { operation, onBranch } = readOperation(dirs.dir);
 	const shallow = readShallow(dirs.common);
 	// Commits never change, so the same refs and settings always give the same graph.
-	const key = JSON.stringify([position, refLines, operation, rebasing, shallow, options.trunk, trunkContext, limit]);
+	const key = JSON.stringify([position, refLines, operation, onBranch, shallow, options.trunk, trunkContext, limit]);
 	if (cache?.graph && cache.key === key) return cache.graph;
 
 	const refs = parseRefs(refLines);
@@ -58,9 +59,11 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const branchName = headRef.startsWith('refs/heads/') ? headRef.slice('refs/heads/'.length) : undefined;
 	const trunk = findTrunk(refs, options.trunk);
 
-	// While rebasing, HEAD is somewhere on the way, and the branch itself still holds the commits that are yours.
-	const moving = refs.find(ref => ref.full === `refs/heads/${rebasing}`);
-	const yours = [head, ...moving ? [moving.hash] : []];
+	// In a rebase or a bisect, HEAD is somewhere on the way, and the branch itself still holds the commits that are yours.
+	const moving = refs.find(ref => ref.full === `refs/heads/${onBranch}`);
+	const yourBranch = moving ?? refs.find(ref => ref.full === headRef);
+	const counterpart = yourBranch && findCounterpart(refs, yourBranch);
+	const yours = [head, ...moving ? [moving.hash] : [], ...counterpart ? [counterpart.hash] : []];
 	// Related branches: any that contain one of the selected branch's own commits. If a branch has one of
 	// those commits it also has the oldest one below it, so only those need testing, all in one process.
 	const own = trunk ? await run(['rev-list', '--parents', ...yours, `^${trunk.hash}`]) : [];
@@ -69,7 +72,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	for (const ref of refs) {
 		const isTrunk = ref.full === trunk?.full;
 		const shown = isTrunk || ref.full === headRef || (related.has(ref.full) && !ref.symref)
-			|| ref === moving;
+			|| ref === moving || ref === counterpart;
 		if (shown) branches.push({ name: ref.name, hash: ref.hash, remote: ref.remote });
 	}
 
@@ -85,6 +88,8 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const cutOff = commits.length > limit;
 	if (cutOff) commits.length = limit;
 
+	if (counterpart) await markCopies(git, commits, yours.slice(0, -1), counterpart.hash, cache, signal);
+
 	const gaps: Commit[] = [];
 	/** Where the branch commits that were cut off lead to, and how many there are in all. */
 	let joins: string[] = [];
@@ -99,7 +104,8 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 			touched = lines.filter(line => line.startsWith('-')).map(line => line.slice(1));
 			total = lines.length - touched.length;
 		}
-		if (!own.some(line => line.startsWith(head))) touched.push(head);
+		const offTrunk = new Set(own.map(line => line.split(' ', 1)[0]));
+		touched.push(...yours.filter(hash => !offTrunk.has(hash)));
 		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
 		commits.push(...line.commits);
 		gaps.push(...line.gaps);
@@ -121,32 +127,63 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		root: dirs.root,
 		head: { hash: head, branch: branchName },
 		trunk: trunk && { name: trunk.name, hash: trunk.hash, remote: trunk.remote },
+		counterpart: counterpart?.name,
 		badTrunk: trunk ? undefined : options.trunk || undefined,
 		branches,
-		commits: inOrder(all, [head, ...branches.filter(branch => branch.name !== trunk?.name).map(branch => branch.hash)]),
+		commits: inOrder(all, [head, ...counterpart ? [counterpart.hash] : [], ...branches.filter(branch => branch.name !== trunk?.name).map(branch => branch.hash)]),
 		locals: refs.filter(ref => !ref.remote).sort((a, b) => b.date - a.date).map((ref): LocalBranch => ({
 			name: ref.name,
 			worktree: ref.worktree && ref.full !== headRef ? ref.worktree : undefined,
 		})),
 		operation,
-		rebasing,
+		onBranch: moving?.name,
 	};
 	if (cache && !signal?.aborted) Object.assign(cache, { key, graph });
 	return graph;
 }
 
 function listRefs(git: Git, signal?: AbortSignal): Promise<string[]> {
-	const format = ['refname', 'objectname', 'objecttype', 'symref', 'committerdate:unix', 'worktreepath'].map(field => `%(${field})`).join('%00');
+	const format = ['refname', 'objectname', 'objecttype', 'symref', 'committerdate:unix', 'worktreepath', 'upstream'].map(field => `%(${field})`).join('%00');
 	return git.lines(['for-each-ref', `--format=${format}`, 'refs/heads', 'refs/remotes'], { signal });
 }
 
 function parseRefs(lines: string[]): Ref[] {
 	return lines.flatMap(line => {
-		const [full, hash, type, symref, date, worktree] = line.split('\0');
+		const [full, hash, type, symref, date, worktree, upstream] = line.split('\0');
 		if (type !== 'commit') return [];
 		const remote = full.startsWith('refs/remotes/');
-		return [{ full, hash, symref, remote, name: full.replace(/^refs\/(heads|remotes)\//, ''), date: Number(date), worktree }];
+		return [{ full, hash, symref, remote, name: full.replace(/^refs\/(heads|remotes)\//, ''), date: Number(date), worktree, upstream }];
 	});
+}
+
+/** The remote copy of a branch: the one it is set to follow, unless that is some other branch, else the one with its name. */
+function findCounterpart(refs: Ref[], branch: Ref): Ref | undefined {
+	const remote = refs.filter(ref => ref.remote && !ref.symref && ref.name.endsWith(`/${branch.name}`));
+	return remote.find(ref => ref.full === branch.upstream) ?? remote.find(ref => ref.name === `origin/${branch.name}`)
+		?? remote.find(ref => ref.name.indexOf('/') === ref.name.length - branch.name.length - 1);
+}
+
+/** Marks the commits on your remote branch that you have in another version, such as from before a rebase. */
+async function markCopies(git: Git, commits: Commit[], yours: string[], remote: string, cache?: GraphCache, signal?: AbortSignal): Promise<void> {
+	const byHash = new Map(commits.map(commit => [commit.hash, commit]));
+	const reach = (tips: string[]) => {
+		const found = new Set<Commit>();
+		for (const queue = [...tips]; queue.length;) {
+			const commit = byHash.get(queue.pop()!);
+			if (!commit || found.has(commit)) continue;
+			found.add(commit);
+			queue.push(...commit.parents);
+		}
+		return found;
+	};
+	const [here, there] = [reach(yours), reach([remote])];
+	const patches = cache ? cache.patches ??= new Map() : new Map<string, string>();
+	for (const [from, to] of await matchCommits(git, [...there].filter(commit => !here.has(commit)), [...here].filter(commit => !there.has(commit)), signal, patches)) {
+		const [copy, own] = [byHash.get(from)!, byHash.get(to)!];
+		const same = patches.get(from) && patches.get(from) === patches.get(to);
+		// If theirs is newer and not the same, someone has changed your commit, and that has to be seen.
+		if (same || copy.committed <= own.committed) copy.copy = to;
+	}
 }
 
 function findTrunk(refs: Ref[], setting?: string): Ref | undefined {
@@ -178,7 +215,7 @@ async function containing(git: Git, hashes: string[], signal?: AbortSignal): Pro
 	return found;
 }
 
-const fields = ['%H', '%P', '%an', '%ae', '%at', '%s', '%B'];
+const fields = ['%H', '%P', '%an', '%ae', '%at', '%ct', '%s', '%B'];
 
 async function readCommits(git: Git, args: string[], revs: string[], signal?: AbortSignal, trunk = false): Promise<Commit[]> {
 	const output = await git.raw(
@@ -188,9 +225,9 @@ async function readCommits(git: Git, args: string[], revs: string[], signal?: Ab
 	const values = output.toString().split('\0');
 	const commits: Commit[] = [];
 	for (let i = 0; i + fields.length <= values.length; i += fields.length) {
-		const [hash, parents, author, email, date, subject, message] = values.slice(i, i + fields.length);
+		const [hash, parents, author, email, date, committed, subject, message] = values.slice(i, i + fields.length);
 		commits.push({
-			hash, author, email, subject, trunk, date: Number(date), message: message.trim(), sync: 'both',
+			hash, author, email, subject, trunk, date: Number(date), committed: Number(committed), message: message.trim(), sync: 'both',
 			parents: parents ? [...new Set(parents.split(' '))] : [],
 		});
 	}
@@ -198,7 +235,7 @@ async function readCommits(git: Git, args: string[], revs: string[], signal?: Ab
 }
 
 function gap(hash: string, parents: string[], trunk: boolean, count?: number): Commit {
-	return { hash, parents, trunk, author: '', email: '', date: 0, subject: '', message: '', sync: 'both', gap: { count } };
+	return { hash, parents, trunk, author: '', email: '', date: 0, committed: 0, subject: '', message: '', sync: 'both', gap: { count } };
 }
 
 /**
@@ -320,17 +357,20 @@ export function isMidway(dir: string): boolean {
 	return ['rebase-merge', 'rebase-apply', 'sequencer'].some(name => existsSync(join(dir, name)));
 }
 
-function readOperation(dir: string): { operation?: Operation; rebasing?: string } {
+function readOperation(dir: string): { operation?: Operation; onBranch?: string } {
 	const has = (name: string) => existsSync(join(dir, name));
+	const read = (name: string) => has(name) ? readFileSync(join(dir, name), 'utf8').trim() : '';
 	for (const folder of ['rebase-merge', 'rebase-apply']) {
 		if (!has(folder)) continue;
 		if (has(join(folder, 'applying'))) return { operation: 'am' };
-		const file = join(dir, folder, 'head-name');
-		const name = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
-		return { operation: 'rebase', rebasing: name.startsWith('refs/heads/') ? name.slice(11) : undefined };
+		// A full name, or `detached HEAD`.
+		const [, onBranch] = /^refs\/heads\/(.+)/.exec(read(join(folder, 'head-name'))) ?? [];
+		return { operation: 'rebase', onBranch };
 	}
 	if (has('MERGE_HEAD')) return { operation: 'merge' };
 	if (has('REVERT_HEAD')) return { operation: 'revert' };
 	if (has('CHERRY_PICK_HEAD') || has('sequencer')) return { operation: 'cherry-pick' };
+	// It says where the bisect began, which is a hash if that wasn't a branch. Then nothing is called that, and nothing is shown for it.
+	if (has('BISECT_LOG')) return { operation: 'bisect', onBranch: read('BISECT_START') || undefined };
 	return {};
 }

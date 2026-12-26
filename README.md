@@ -21,9 +21,11 @@ Every commit shows where it is, not only the branch labels:
 - Trunk is the grey line on the left, your branch is the blue one beside it.
 - Long stretches of trunk that nobody's branch touches fold into one row. Click it to unfold.
 - A short stub on a trunk commit means it merged a branch that has nothing to do with yours.
-- Hover a commit for its details, or click it to see its changes in the multi-file diff.
+- Hover a commit for its details, or click it to see its changes in the multi-file diff. Right-click it, or press <kbd>Ctrl</kbd>+<kbd>C</kbd>, to copy its hash.
 
-A branch is related if it shares at least one commit with yours that isn't on trunk yet. That covers people who branched off your work, and people whose unmerged work you rebased onto. The flip side: after you rebase a whole branch, your old `origin/` copy shares nothing with it any more, and disappears until you push.
+A branch is related if it shares at least one commit with yours, or with what you have pushed, that isn't on trunk yet. That covers people who branched off your work, and people whose unmerged work you rebased onto.
+
+After you rebase or amend pushed work, the old commits stay on your `origin/` branch until you push again. They fold into one faint row, but anything a teammate has added there gets a row of its own – look for one before you force-push.
 
 ## Usage
 

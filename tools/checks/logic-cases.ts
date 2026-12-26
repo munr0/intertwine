@@ -70,11 +70,49 @@ check('a branch with no commits of its own shows trunk and its tip', async () =>
 	equal(graph.commits.filter(commit => !commit.gap).length, 21, 'trunk from its tip to 10 below the branch');
 });
 
-check('a remote branch with the same name but no shared work is hidden', async () => {
+check('the remote copy of your branch is always shown, and no other', async () => {
 	const dir = folder();
-	const builder = feature(5, 3).chain('X', 2, 'T3').branch('origin/work', 'X2');
-	builder.build(dir, { checkout: false });
-	equal(names(await graphOf(dir)), ['origin/main', 'work'], 'branches');
+	// Not one commit in common, as after a rebase of everything.
+	const hashes = feature(5, 3).chain('X', 2, 'T3').branch('origin/work', 'X2').branch('origin/sam/work', 'X1').branch('origin/develop', 'T4').build(dir, { checkout: false });
+	const shown = async () => { const graph = await graphOf(dir); return [graph.counterpart, names(graph)]; };
+	equal(await shown(), ['origin/work', ['origin/main', 'origin/sam/work', 'origin/work', 'work']], 'by its name, with a branch that shares its commits');
+	git(dir, 'config', 'remote.origin.url', '.');
+	git(dir, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
+	git(dir, 'config', 'branch.work.remote', 'origin');
+	git(dir, 'config', 'branch.work.merge', 'refs/heads/sam/work');
+	equal((await shown())[0], 'origin/sam/work', 'the one it follows, when that has its name too');
+	git(dir, 'config', 'branch.work.merge', 'refs/heads/develop');
+	equal((await shown())[0], 'origin/work', 'not the one it follows, when that is another branch');
+	git(dir, 'update-ref', 'refs/remotes/origin/work', hashes.get('T1')!);
+	const merged = await graphOf(dir);
+	assert(merged.commits.some(commit => commit.hash === hashes.get('T1')), 'a remote copy far down trunk must be in the graph');
+	equal(names(merged).includes('origin/work'), true, 'its name, with nothing of its own left');
+	assertConnected(merged);
+	git(dir, 'update-ref', '-d', 'refs/remotes/origin/work');
+	git(dir, 'switch', '-q', '--detach', 'work');
+	equal(await shown(), [undefined, ['origin/main', 'work']], 'none for a detached HEAD');
+});
+
+check('older copies of your commits on the remote are recognised, and changes by others are not', async () => {
+	const dir = folder();
+	const hashes = feature(5, 3, 3).branch('origin/work', 'F3').build(dir);
+	const copies = async () => { const { commits } = await graphOf(dir); return commits.filter(commit => commit.copy).map(commit => `${commit.subject} of ${commits.find(own => own.hash === commit.copy)!.subject}`).sort(); };
+	equal(await copies(), [], 'nothing is a copy while both are the same');
+	git(dir, 'rebase', '-q', 'origin/main');
+	equal(await copies(), ['F1 of F1', 'F2 of F2', 'F3 of F3'], 'after a rebase');
+	writeFileSync(join(dir, 'F3.txt'), 'changed\n');
+	git(dir, 'commit', '-q', '-a', '--amend', '-m', 'Reworked');
+	equal(await copies(), ['F1 of F1', 'F2 of F2', 'F3 of Reworked'], 'after an amend of all of it');
+	// A teammate rewrites the last one, later than you did.
+	git(dir, 'switch', '-q', '--detach', hashes.get('F3')!);
+	writeFileSync(join(dir, 'F3.txt'), 'by a teammate\n');
+	const later = `${Math.floor(Date.now() / 1000) + 60} +0000`;
+	git(dir, '-c', 'user.name=Sam', 'commit', '-q', '-a', '--amend', '--no-edit');
+	const raw = git(dir, 'cat-file', 'commit', 'HEAD').replace(/^committer .*$/m, `committer Sam <sam@example.com> ${later}`);
+	writeFileSync(join(dir, '..', 'raw'), `${raw}\n`);
+	git(dir, 'update-ref', 'refs/remotes/origin/work', git(dir, 'hash-object', '-t', 'commit', '-w', join(dir, '..', 'raw')));
+	git(dir, 'switch', '-q', 'work');
+	equal(await copies(), ['F1 of F1', 'F2 of F2'], 'after a teammate changed one');
 });
 
 check('tags and stashes are never shown', async () => {
@@ -171,18 +209,25 @@ check('operations in progress are recognised', async () => {
 	fails('revert', hashes.get('T1')!);
 	equal((await graphOf(dir)).operation, 'revert', 'revert');
 	git(dir, 'revert', '--abort');
+	git(dir, 'bisect', 'start', 'work', hashes.get('T1')!);
+	{
+		const graph = await graphOf(dir);
+		equal([graph.operation, graph.onBranch, graph.head.branch], ['bisect', 'work', undefined], 'bisect');
+		assert(names(graph).includes('work'), 'the branch being bisected must stay visible');
+	}
+	git(dir, 'bisect', 'reset');
 	const patch = join(dir, '..', 'two.patch');
 	writeFileSync(patch, git(dir, 'format-patch', '-1', '--stdout', 'main') + '\n');
 	fails('am', patch);
 	{
 		const graph = await graphOf(dir);
-		equal([graph.operation, graph.rebasing, graph.head.branch], ['am', undefined, 'work'], 'am');
+		equal([graph.operation, graph.onBranch, graph.head.branch], ['am', undefined, 'work'], 'am');
 	}
 	git(dir, 'am', '--abort');
 	for (const backend of ['--merge', '--apply']) {
 		fails('rebase', backend, 'main');
 		const graph = await graphOf(dir);
-		equal([graph.operation, graph.rebasing, graph.head.branch], ['rebase', 'work', undefined], `rebase ${backend}`);
+		equal([graph.operation, graph.onBranch, graph.head.branch], ['rebase', 'work', undefined], `rebase ${backend}`);
 		equal(names(graph), ['main', 'stacked', 'work'], 'the branch being rebased must stay visible, and so must what is entangled with it');
 		git(dir, 'rebase', '--abort');
 	}

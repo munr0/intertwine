@@ -11,6 +11,8 @@ export interface Commit {
 	email: string;
 	/** Author date, in seconds since the epoch. */
 	date: number;
+	/** Committer date: when this version of it was made. */
+	committed: number;
 	subject: string;
 	/** The full message, including the subject. */
 	message: string;
@@ -19,6 +21,8 @@ export interface Commit {
 	trunk: boolean;
 	/** On trunk's own line, at or below the oldest commit that a shown branch touches. */
 	context?: boolean;
+	/** On your remote branch only: the hash of your own version of this commit, which is the same or newer. */
+	copy?: string;
 	/** How many merged parents aren't shown. Only on trunk, where merged side branches are finished work. */
 	hidden?: number;
 	/** Set when this isn't a commit, but stands for history that a limit cut off. */
@@ -39,7 +43,7 @@ export interface LocalBranch {
 }
 
 /** `am` applies patches from a mailbox. */
-export type Operation = 'rebase' | 'am' | 'merge' | 'cherry-pick' | 'revert';
+export type Operation = 'rebase' | 'am' | 'merge' | 'cherry-pick' | 'revert' | 'bisect';
 
 export interface Graph {
 	/** The top folder of the worktree. */
@@ -47,6 +51,8 @@ export interface Graph {
 	/** `branch` is missing when HEAD is detached. */
 	head: { hash: string; branch?: string };
 	trunk?: Branch;
+	/** The name of your branch's remote copy, such as `origin/login`. */
+	counterpart?: string;
 	/** The trunk setting, when it names a branch that doesn't exist. */
 	badTrunk?: string;
 	/** Every branch that is shown, including trunk and the selected one. */
@@ -57,8 +63,8 @@ export interface Graph {
 	locals: LocalBranch[];
 	/** Set while Git is part-way through something, which blocks switching. */
 	operation?: Operation;
-	/** The branch being rebased, while HEAD is detached. */
-	rebasing?: string;
+	/** The branch that is being rebased or bisected, while HEAD is detached. */
+	onBranch?: string;
 }
 
 /** The last background fetch failed, so remote branches may be out of date. */
@@ -85,6 +91,8 @@ export type ToWebview =
 	}
 	/** Shown instead of a graph. `open` is a repo that could be opened. */
 	| { type: 'empty'; text: string; open?: string }
+	/** The commit whose changes can be seen in the editor, if there is one. */
+	| { type: 'opened'; hash?: string }
 	/** Ask whether to put the Terminal beside the graph. */
 	| { type: 'offer' };
 
@@ -101,5 +109,7 @@ export type FromWebview =
 	| { type: 'open-repo' }
 	/** Open the changes of a commit. `stay` keeps the focus in the graph. */
 	| { type: 'open'; hash: string; stay: boolean }
+	/** Put a commit's hash on the clipboard. */
+	| { type: 'copy'; hash: string }
 	/** Check out a local branch. Always answered with a graph, whether it worked or not. */
 	| { type: 'switch'; branch: string; id: number };

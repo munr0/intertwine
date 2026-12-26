@@ -5,10 +5,13 @@ import type { Git } from '../core/git.ts';
 import type { Commit } from '../protocol.ts';
 import type { GitApi } from './git-api.ts';
 
+/** Its tab begins with this. */
+export const titleOf = (commit: Commit) => `${commit.hash.slice(0, 7)} ${commit.subject}`;
+
 /** Opens a commit in VS Code's multi-file diff. Its files load after that. The answer tells whether they have. */
 export async function openChanges(api: GitApi, git: Git, root: string, commit: Commit): Promise<() => boolean> {
 	const { parent, changes } = await readChanges(git, commit.hash);
-	const title = `${commit.hash.slice(0, 7)} ${commit.subject}`;
+	const title = titleOf(commit);
 	if (!changes.length) {
 		void vscode.window.showInformationMessage(`${title}: this commit changes no files.`);
 		return () => true;

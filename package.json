@@ -72,6 +72,11 @@
         "command": "intertwine.moveTerminal",
         "title": "Put the Terminal Beside the Graph",
         "category": "Intertwine"
+      },
+      {
+        "command": "intertwine.copyHash",
+        "title": "Copy Commit Hash",
+        "category": "Intertwine"
       }
     ],
     "keybindings": [
@@ -277,6 +282,10 @@
         {
           "command": "intertwine.toggleFocusMode.maximized",
           "when": "panelMaximized"
+        },
+        {
+          "command": "intertwine.copyHash",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -304,6 +313,12 @@
           "command": "intertwine.toggleFocusMode.maximized",
           "group": "navigation",
           "when": "view == intertwine.graph && panelMaximized"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "intertwine.copyHash",
+          "when": "webviewId == 'intertwine.graph' && webviewSection == 'commit'"
         }
       ]
     },

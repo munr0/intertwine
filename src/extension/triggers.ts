@@ -56,7 +56,7 @@ export class Triggers implements vscode.Disposable {
 		};
 		// In a linked worktree, HEAD is in its own folder and the branches are in the main one.
 		this.watchers = [
-			...watch(dir, '{HEAD,MERGE_HEAD,CHERRY_PICK_HEAD,REVERT_HEAD,rebase-merge,rebase-apply,sequencer}'),
+			...watch(dir, '{HEAD,MERGE_HEAD,CHERRY_PICK_HEAD,REVERT_HEAD,BISECT_LOG,rebase-merge,rebase-apply,sequencer}'),
 			...watch(common, '{packed-refs,refs/**,reftable/**}'),
 		];
 	}

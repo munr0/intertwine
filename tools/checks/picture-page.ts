@@ -380,7 +380,7 @@ check('the dropdown lists branches in order, and the arrow keys only browse', as
 	const { branch, ...head } = graph.head;
 	await graphPage.show({ ...graph, head });
 	equal([branch, await select.locator('option').first().innerText(), await select.inputValue()], ['login', `detached @ ${head.hash.slice(0, 7)}`, ''], 'detached');
-	for (const operation of ['rebase', 'am', 'merge', 'cherry-pick', 'revert'] as const) {
+	for (const operation of ['rebase', 'am', 'merge', 'cherry-pick', 'revert', 'bisect'] as const) {
 		await graphPage.show({ ...graph, operation });
 		assert(await select.isDisabled(), `the dropdown must be off during a ${operation}`);
 		assert((await page.locator('#note').innerText()).toLowerCase().includes(operation), 'and say why');
@@ -413,6 +413,51 @@ check('commits of yours that are merged already are not called trunk, and a deta
 	const { branch: _, ...head } = team.graph.head;
 	await graphPage.show({ ...team.graph, head });
 	equal(await page.locator('.row.head .branch').allTextContents(), ['HEAD', 'login'], 'labels at a detached HEAD');
+	await page.close();
+});
+
+check('after a rebase, old copies are one row, and what others did is not folded', async () => {
+	const { graph, hash, page, graphPage, row } = await open('rebased');
+	equal([graph.counterpart, graph.commits.filter(commit => commit.copy).length], ['origin/login', 4], 'the remote copy, and the copies on it');
+	equal(await row('U1').locator('.branch').innerText(), 'origin/login', 'the teammate\'s commit is on top, with the name');
+	// Sam's branch grew from the third, so that has a row of its own, and one alone is not worth a fold.
+	for (const name of ['F3', 'F4']) equal(await row(name).count(), 1, `${name}, on its own`);
+	const fold = page.locator('.row.fold', { hasText: 'copies' });
+	equal(await fold.innerText(), '2 old copies of your commits', 'the others');
+	const colour = (commit: string) => page.locator(`#dots > [data-id="${hash(commit)}"] .face`).evaluate(face => getComputedStyle(face).stroke);
+	equal(await colour('F3'), await colour('G3'), 'your remote copy has your colour, also where Sam\'s branch is on it');
+	const alone = structuredClone(graph);
+	alone.branches = alone.branches.filter(branch => !branch.name.includes('sam'));
+	alone.commits = alone.commits.filter(commit => commit.hash !== hash('S1'));
+	await graphPage.show(alone);
+	equal(await fold.innerText(), '4 old copies of your commits', 'without that branch');
+	await fold.click();
+	await graphPage.still();
+	await row('F2').hover();
+	await page.locator('#details').waitFor();
+	const own = graph.commits.find(commit => commit.hash === hash('F2'))!.copy!;
+	equal(own, hash('G2'), 'its new version');
+	assert((await page.locator('#details').innerText()).includes(`A copy of your ${own.slice(0, 7)}`), 'the details must say what it is a copy of');
+	await page.close();
+});
+
+check('the commit whose changes are open is marked, and its hash can be copied', async () => {
+	const { graph, hash, page, graphPage, row } = await open('team');
+	const marked = () => page.locator('.row.opened').evaluateAll(rows => rows.map(row => [row.getAttribute('data-id'), row.getAttribute('aria-current')]));
+	await graphPage.send({ type: 'opened', hash: hash('F2') });
+	equal(await marked(), [[hash('F2'), 'true']], 'the marked row');
+	const background = (name: string) => row(name).evaluate(row => getComputedStyle(row).backgroundColor);
+	assert(await background('F2') !== await background('F3'), 'it must look different');
+	await graphPage.show({ ...graph, commits: graph.commits.map(commit => commit.hash === hash('F2') ? { ...commit, sync: 'local' } : commit) });
+	equal(await marked(), [[hash('F2'), 'true']], 'after its row was drawn anew');
+	await graphPage.send({ type: 'opened' });
+	equal(await marked(), [], 'once it is closed');
+	await page.keyboard.press('Home');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Control+c');
+	equal((await graphPage.posted()).at(-1), { type: 'copy', hash: hash('F3') }, 'Ctrl+C');
+	equal(JSON.parse((await row('F3').getAttribute('data-vscode-context'))!), { webviewSection: 'commit', hash: hash('F3') }, 'what the menu gets');
+	equal(await page.locator('.row.fold').getAttribute('data-vscode-context'), null, 'a fold has no hash');
 	await page.close();
 });
 

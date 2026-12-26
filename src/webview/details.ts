@@ -68,6 +68,7 @@ export class Details {
 			el('div', 'read-on', this.follow ? 'Press Shift+↓ to read on' : 'Scroll to read on'),
 			el('div', 'facts', `${commit.author} <${commit.email}>, ${date}`),
 			el('div', 'facts', [syncText[commit.sync], ...branches].join(' · ')),
+			...commit.copy ? [el('div', 'facts', `A copy of your ${commit.copy.slice(0, 7)}`)] : [],
 			...commit.hidden ? [el('div', 'facts', 'Merges a branch that nothing here grew from, so it is hidden')] : [],
 			el('div', 'facts hash', commit.hash),
 		);

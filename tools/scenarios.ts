@@ -121,6 +121,18 @@ export const scenarios = {
 		return finish(builder.on('dark-mode'), root);
 	},
 
+	/** You rebased `login` after pushing it, and a teammate has pushed to it since. Another branch is still on the old commits. */
+	rebased: root => {
+		const messages = ['Add login form', 'Validate email', 'Remember me checkbox', 'Show sign-in errors inline'];
+		const version = (i: number) => ({ message: messages[i - 1], files: { [`F${i}.txt`]: `F${i}\n` } });
+		const builder = trunk(16).chain('F', 4, 'T12', version)
+			.commit('S1', { parents: ['F3'], message: 'Test login form', author: 'Sam Ortiz' })
+			.commit('U1', { parents: ['F4'], message: 'Fix crash on empty password', author: 'Priya Nair' })
+			.chain('G', 4, 'T16', version)
+			.branch('origin/main', 'T16').branch('main', 'T12').branch('login', 'G4').branch('origin/login', 'U1').branch('origin/sam/login-tests', 'S1');
+		return finish(builder.on('login'), root);
+	},
+
 	/** Your branch was merged into trunk, and you went on with it. */
 	continued: root => {
 		const builder = trunk(8)

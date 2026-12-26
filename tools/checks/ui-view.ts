@@ -72,6 +72,25 @@ check('hovering shows the details in a real window', async () => {
 	await graph.locator('#details').waitFor({ state: 'hidden' });
 });
 
+check('the commit in the editor is marked in the graph, and its menu copies the hash', async () => {
+	const marked = () => graph.locator('.row.opened').evaluateAll(rows => rows.map(row => row.getAttribute('data-id')));
+	await graph.locator(`.row[data-id="${commits.get('F3')}"]`).click();
+	await until('F3 to be marked', async () => JSON.stringify(await marked()) === JSON.stringify([commits.get('F3')]));
+	await graph.locator(`.row[data-id="${commits.get('F2')}"]`).click({ button: 'right' });
+	const item = page.locator('.context-view .action-label', { hasText: 'Copy Commit Hash' });
+	await until('the menu, with only that', async () => JSON.stringify(await page.locator('.context-view .action-label:visible').allInnerTexts()) === '["Copy Commit Hash"]');
+	if (process.env.CI) {
+		// Only there, because this replaces whatever the person at this computer has on the clipboard.
+		await item.click();
+		await page.locator('.statusbar-item', { hasText: `Copied ${commits.get('F2')!.slice(0, 7)}` }).waitFor();
+	} else {
+		await page.keyboard.press('Escape');
+	}
+	await item.waitFor({ state: 'hidden' });
+	await window.command('View: Close Editor');
+	await until('F3 not to be marked', async () => !(await marked()).includes(commits.get('F3')!));
+});
+
 check('a setting takes effect at once', async () => {
 	const before = await graph.locator('.row:not(.leaving)').count();
 	git(team.dir, 'config', 'log.showSignature', 'true');
@@ -82,7 +101,7 @@ check('a setting takes effect at once', async () => {
 	});
 	await window.settings({ 'intertwine.trunk': 'nope' });
 	await until('the note', async () => (await graph.locator('#note').innerText()).includes('nope'));
-	equal(await graph.locator('.row:not(.leaving) .branch').allInnerTexts(), ['login'], 'only the selected branch');
+	equal(await graph.locator('.row:not(.leaving) .branch').allInnerTexts(), ['login', 'origin/login'], 'only your branch and its remote copy');
 	await window.settings({});
 	await until('all trunk rows', async () => await graph.locator('.row:not(.leaving)').count() === before);
 });

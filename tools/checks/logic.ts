@@ -2,7 +2,7 @@
 
 import { join } from 'node:path';
 import { assert, check, equal, run } from '../check.ts';
-import { fromCommits, randomRepo, type Answer } from '../random.ts';
+import { fromCommits, randomRepo, remoteOf, type Answer } from '../random.ts';
 import { gitAsync, graphOf, removeTemp, tempDir } from '../repo.ts';
 
 const root = tempDir('logic');
@@ -18,11 +18,15 @@ async function plain(dir: string, context: number, trunk: string | undefined, re
 	const list = async (...args: string[]) => (await ask(dir, ...args)).split('\n').filter(line => line);
 	const passes = async (...args: string[]) => ask(dir, ...args).then(() => true, () => false);
 
-	const shown = new Set([trunk, selected].filter(name => name) as string[]);
+	const remote = remoteOf(refs, selected);
+	const yours = ['HEAD', ...remote ? [remote] : []];
+	const shown = new Set([trunk, selected, remote].filter(name => name) as string[]);
 	if (trunk) {
 		for (const ref of refs) {
-			for (const base of await list('merge-base', '--all', ref, 'HEAD').catch(() => [])) {
-				if (!await passes('merge-base', '--is-ancestor', base, trunk)) shown.add(ref);
+			for (const mine of yours) {
+				for (const base of await list('merge-base', '--all', ref, mine).catch(() => [])) {
+					if (!await passes('merge-base', '--is-ancestor', base, trunk)) shown.add(ref);
+				}
 			}
 		}
 	}
@@ -36,7 +40,7 @@ async function plain(dir: string, context: number, trunk: string | undefined, re
 		for (const line of own.size ? await list('rev-list', '--parents', ...tips, '--not', trunk) : []) {
 			for (const parent of line.split(' ').slice(1)) if (!own.has(parent)) touched.add(parent);
 		}
-		if (await passes('merge-base', '--is-ancestor', 'HEAD', trunk)) touched.add((await list('rev-parse', 'HEAD'))[0]);
+		for (const mine of yours) if (await passes('merge-base', '--is-ancestor', mine, trunk)) touched.add((await list('rev-parse', mine))[0]);
 		// How far down trunk's own line the touched commits lead, each by its own first parents.
 		let depth = 0;
 		for (const hash of touched) {
@@ -90,6 +94,7 @@ async function compare(dir: string, context: number, slow: boolean): Promise<voi
 	const [graph, answer] = await Promise.all([graphOf(dir, { trunkContext: context }), findAnswer(dir, context, slow)]);
 	const name = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, '');
 	equal(graph.trunk?.name, answer.trunk && name(answer.trunk), 'trunk');
+	equal(graph.counterpart, answer.remote && name(answer.remote), 'remote branch of yours');
 	equal(graph.branches.map(branch => branch.name).sort(), [...answer.shown].map(name).sort(), 'shown branches');
 
 	const real = graph.commits.filter(commit => !commit.gap);

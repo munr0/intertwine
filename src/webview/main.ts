@@ -35,6 +35,7 @@ const scene = new Scene(byId('scroll'), {
 		}
 	},
 	point: (row, element, how) => row.commit && !row.commit.gap ? details.show(row.commit, graph!, element, how) : details.hide(),
+	copy: hash => vscode.postMessage({ type: 'copy', hash }),
 	leave: how => how === 'pointer' ? details.leave() : details.hide(),
 	scroll: by => details.scroll(by),
 });
@@ -76,6 +77,10 @@ for (const id of ['elsewhere', 'open']) byId(id).addEventListener('click', () =>
 window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 	if (data.type === 'offer') {
 		byId('offer').hidden = false;
+		return;
+	}
+	if (data.type === 'opened') {
+		scene.markOpened(data.hash);
 		return;
 	}
 	graph = data.type === 'graph' ? data.graph : undefined;
