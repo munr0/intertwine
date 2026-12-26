@@ -29,3 +29,11 @@ One line each: what was chosen, and why.
 - A trunk setting that matches no branch counts as "no trunk found" and is reported, instead of silently using another branch.
 - After a full rebase, your old `origin/` branch shares nothing with you except trunk, so section 2 hides it. Kept as written.
 - Logic checks compare 100 random repos with a direct reading of the definitions, and a fifth of them also with the plain Git queries. Windows starts only about 50 processes a second, so using the plain queries for all would take minutes.
+
+## Layout
+
+- Layout is a pure function in `src/core/`, but runs in the webview, so unfolding is instant and lane memory lives with what is on screen.
+- Rows aren't in date order. Each commit is placed just above the first commit that needs it, starting from HEAD. The first version kept a queue of ready commits, as Git does, and deleting one branch could then move another; random checks caught it. Added to SPEC section 4.
+- "Trunk" in lane 0 is its first-parent line. Side branches already merged into trunk fold away with it, so repos that use merge commits don't fill the graph with finished work.
+- A stretch of 3 or more untouched trunk rows folds. The fold is named after its oldest commit, so it stays the same row as trunk grows.
+- A merge line runs down its parent's lane if that is free above it, else down a lane of its own. Lines to the same commit share one lane.

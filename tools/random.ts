@@ -2,6 +2,8 @@
 
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { inOrder } from '../src/core/graph.ts';
+import type { Branch, Commit, Graph } from '../src/protocol.ts';
 import { gitAsync, RepoBuilder } from './repo.ts';
 
 export type Random = (below: number) => number;
@@ -40,14 +42,22 @@ const strangeConfig = `
 
 const messages = ['Fix it', 'Ünïcode – ✓', 'Subject\n\nBody line one\nBody line two', '  odd   spacing ', 'Two\nline subject', ''];
 
+/** A history in memory. Commits are named; refs and HEAD point at names. */
+export interface History {
+	commits: { name: string; parents: string[]; message: string; author: string }[];
+	/** Full ref name to commit name. */
+	refs: Map<string, string>;
+	/** A local branch name, or a commit name when detached. */
+	head: string;
+	detached: boolean;
+}
+
 /** Branches that fork from anywhere, merges of older commits, remotes ahead, behind or gone. */
-export async function randomRepo(dir: string, seed: number): Promise<{ head: string; notes: string[] }> {
-	const pick = random(seed);
+export function randomHistory(pick: Random): History {
 	const chance = (percent: number) => pick(100) < percent;
-	const builder = new RepoBuilder();
-	const names: string[] = [];
+	const commits: History['commits'] = [];
 	const lines = new Map([['main', '']]);
-	const notes: string[] = [];
+	const any = () => commits[pick(commits.length)].name;
 	const count = 4 + pick(pick(4) ? 30 : 90);
 	for (let i = 0; i < count; i++) {
 		const all = [...lines.keys()];
@@ -55,50 +65,120 @@ export async function randomRepo(dir: string, seed: number): Promise<{ head: str
 		if (i > 1 && lines.size < 9 && chance(18)) {
 			line = `b${lines.size}`;
 			// Now and then a history of its own.
-			lines.set(line, chance(4) ? '' : names[pick(names.length)]);
+			lines.set(line, chance(4) ? '' : any());
 		}
 		const tip = lines.get(line);
 		const parents = tip ? [tip] : [];
 		if (tip && chance(18)) {
 			// Any commit, not only a branch tip.
-			const other = names[pick(names.length)];
+			const other = any();
 			if (other !== tip) parents.push(other);
 		}
-		const name = `c${i}`;
-		builder.commit(name, { parents, message: `${messages[pick(messages.length)]}`, author: chance(20) ? 'Zoë Åström' : 'Sam Ortiz' });
-		names.push(name);
-		lines.set(line, name);
+		commits.push({ name: `c${i}`, parents, message: messages[pick(messages.length)], author: chance(20) ? 'Zoë Åström' : 'Sam Ortiz' });
+		lines.set(line, `c${i}`);
 	}
-	const branches = ['zz'];
-	builder.branch('zz', names[pick(names.length)]);
+	const refs = new Map([['refs/heads/zz', any()]]);
 	for (const [line, tip] of lines) {
 		if (!tip) continue;
-		const anywhere = () => chance(60) ? tip : names[pick(names.length)];
-		if (line === 'main' ? chance(85) : chance(70)) {
-			builder.branch(line, tip);
-			branches.push(line);
-		}
-		if (line === 'main' ? chance(75) : chance(55)) builder.branch(`origin/${line}`, anywhere());
-		if (chance(10)) builder.branch(`fork/${line}`, anywhere(), true);
+		const anywhere = () => chance(60) ? tip : any();
+		if (line === 'main' ? chance(85) : chance(70)) refs.set(`refs/heads/${line}`, tip);
+		if (line === 'main' ? chance(75) : chance(55)) refs.set(`refs/remotes/origin/${line}`, anywhere());
+		if (chance(10)) refs.set(`refs/remotes/fork/${line}`, anywhere());
 	}
-	let head = branches[pick(branches.length)];
-	builder.head = head;
+	const branches = [...refs.keys()].filter(ref => ref.startsWith('refs/heads/')).map(ref => ref.slice(11));
+	const detached = chance(15);
+	return { commits, refs, detached, head: detached ? any() : branches[pick(branches.length)] };
+}
+
+export async function randomRepo(dir: string, seed: number): Promise<{ notes: string[] }> {
+	const pick = random(seed);
+	const chance = (percent: number) => pick(100) < percent;
+	const history = randomHistory(pick);
+	const builder = new RepoBuilder();
+	for (const { name, ...commit } of history.commits) builder.commit(name, commit);
+	for (const [ref, name] of history.refs) builder.branch(ref.replace(/^refs\/(heads|remotes)\//, ''), name, ref.startsWith('refs/remotes/'));
+	if (!history.detached) builder.head = history.head;
 	const hashes = builder.build(dir, { checkout: false });
-	if (chance(15)) {
-		head = hashes.get(names[pick(names.length)])!;
+	const notes: string[] = [];
+	if (history.detached) {
 		notes.push('detached');
-		writeFileSync(join(dir, '.git', 'HEAD'), `${head}\n`);
+		writeFileSync(join(dir, '.git', 'HEAD'), `${hashes.get(history.head)!}\n`);
 	}
 	if (chance(15)) {
-		const free = branches.find(branch => branch !== head);
+		const free = [...history.refs.keys()].find(ref => ref.startsWith('refs/heads/') && ref !== `refs/heads/${history.head}`);
 		if (free) {
 			notes.push('worktree');
-			await gitAsync(dir, 'worktree', 'add', '-q', join(dir, '..', `worktree-${seed}`), free);
+			await gitAsync(dir, 'worktree', 'add', '-q', join(dir, '..', `worktree-${seed}`), free.slice(11));
 		}
 	}
 	if (chance(40)) {
 		notes.push('strange config');
 		appendFileSync(join(dir, '.git', 'config'), strangeConfig);
 	}
-	return { head, notes };
+	return { notes };
+}
+
+/** What the graph should hold, by full ref name and commit. */
+export interface Answer { trunk?: string; shown: Set<string>; own: Set<string>; expected: Set<string>; localOnly: Set<string>; remoteOnly: Set<string> }
+
+const minus = (a: Set<string>, b: Set<string>) => new Set([...a].filter(item => !b.has(item)));
+
+/** The definitions in SPEC.md worked out from the raw commit graph, with no Git process at all. */
+export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, string>, head: string, context: number, trunk: string | undefined, selected: string): Answer {
+	const reach = (...from: string[]) => {
+		const seen = new Set<string>();
+		for (const queue = [...from]; queue.length;) {
+			const hash = queue.pop()!;
+			if (seen.has(hash)) continue;
+			seen.add(hash);
+			queue.push(...parents.get(hash)!);
+		}
+		return seen;
+	};
+	const onTrunk = trunk ? reach(hashes.get(trunk)!) : new Set<string>();
+	const mine = reach(head);
+	const shown = new Set([trunk, selected].filter(name => name) as string[]);
+	if (trunk) for (const [ref, hash] of hashes) if ([...reach(hash)].some(item => mine.has(item) && !onTrunk.has(item))) shown.add(ref);
+	const own = minus(reach(head, ...[...shown].map(ref => hashes.get(ref)!)), onTrunk);
+	let expected = own;
+	if (trunk) {
+		const spine: string[] = [];
+		for (let hash: string | undefined = hashes.get(trunk); hash; hash = parents.get(hash)![0]) spine.push(hash);
+		const touched = [...own].flatMap(hash => parents.get(hash)!).filter(hash => !own.has(hash));
+		if (onTrunk.has(head)) touched.push(head);
+		const depth = Math.max(0, ...touched.map(hash => {
+			const below = reach(hash);
+			const at = spine.findIndex(item => below.has(item));
+			return at < 0 ? spine.length : at;
+		}));
+		const cut = spine[depth + context + 1];
+		expected = new Set([...own, ...minus(onTrunk, cut ? reach(cut) : new Set())]);
+	}
+	const locals = reach(head, ...[...hashes].filter(([ref]) => ref.startsWith('refs/heads/')).map(([, hash]) => hash));
+	const remotes = reach(...[...hashes].filter(([ref]) => ref.startsWith('refs/remotes/')).map(([, hash]) => hash));
+	return { trunk, shown, own, expected, localOnly: minus(locals, remotes), remoteOnly: minus(remotes, locals) };
+}
+
+/** The graph that the core would read from a repo with this history. */
+export function graphOfHistory(history: History, context = 10): Graph {
+	const parents = new Map(history.commits.map(commit => [commit.name, commit.parents]));
+	const head = history.detached ? history.head : history.refs.get(`refs/heads/${history.head}`)!;
+	const trunk = ['refs/remotes/origin/main', 'refs/heads/main'].find(ref => history.refs.has(ref));
+	const answer = fromCommits(parents, history.refs, head, context, trunk, history.detached ? '' : `refs/heads/${history.head}`);
+	const branch = (ref: string): Branch => ({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), hash: history.refs.get(ref)!, remote: ref.startsWith('refs/remotes/') });
+	const branches = [...answer.shown].sort().map(branch);
+	const base = { email: 'sam@example.com', date: 1767603600 };
+	const commits = history.commits.filter(commit => answer.expected.has(commit.name)).map((commit): Commit => ({
+		...base, hash: commit.name, author: commit.author, subject: `${commit.name} ${commit.message.split('\n')[0]}`, message: commit.message,
+		parents: [...new Set(commit.parents.map(parent => answer.expected.has(parent) ? parent : 'gap:end'))],
+		sync: answer.localOnly.has(commit.name) ? 'local' : answer.remoteOnly.has(commit.name) ? 'remote' : 'both', trunk: !answer.own.has(commit.name),
+	}));
+	if (commits.some(commit => commit.parents.includes('gap:end'))) {
+		commits.push({ ...base, hash: 'gap:end', author: '', subject: '', message: '', parents: [], sync: 'both', trunk: true, gap: {} });
+	}
+	return {
+		root: 'C:/project', head: { hash: head, branch: history.detached ? undefined : history.head }, trunk: trunk && branch(trunk), branches,
+		commits: inOrder(commits, [head, ...branches.filter(item => item.name !== (trunk && branch(trunk).name)).map(item => item.hash)]),
+		locals: [...history.refs.keys()].filter(ref => ref.startsWith('refs/heads/')).map(ref => ({ name: ref.slice(11) })),
+	} as Graph;
 }

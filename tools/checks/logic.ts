@@ -5,7 +5,7 @@ import { Git } from '../../src/core/git.ts';
 import { findDirs, readGraph, type GraphOptions } from '../../src/core/graph.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
-import { randomRepo } from '../random.ts';
+import { fromCommits, randomRepo, type Answer } from '../random.ts';
 import { gitAsync, removeTemp, tempDir } from '../repo.ts';
 
 const root = tempDir('logic');
@@ -17,10 +17,7 @@ async function graphOf(dir: string, options?: GraphOptions): Promise<Graph> {
 	return graph;
 }
 
-const minus = (a: Set<string>, b: Set<string>) => new Set([...a].filter(item => !b.has(item)));
 const short = (hashes: Iterable<string>) => [...hashes].map(hash => hash.slice(0, 9)).sort();
-
-interface Answer { trunk?: string; shown: Set<string>; own: Set<string>; expected: Set<string>; localOnly: Set<string>; remoteOnly: Set<string> }
 
 const ask = async (dir: string, ...args: string[]) => gitAsync(dir,
 	// Undo any strange config in the repo, so these queries say what they mean.
@@ -60,42 +57,6 @@ async function plain(dir: string, context: number, trunk: string | undefined, re
 		localOnly: new Set(await list('rev-list', '--branches', 'HEAD', '--not', '--remotes')),
 		remoteOnly: new Set(await list('rev-list', '--remotes', '--not', '--branches', 'HEAD')),
 	};
-}
-
-/** The same definitions worked out from the raw commit graph, with no Git process at all. */
-function fromCommits(parents: Map<string, string[]>, hashes: Map<string, string>, head: string, context: number, trunk: string | undefined, selected: string): Answer {
-	const reach = (...from: string[]) => {
-		const seen = new Set<string>();
-		for (const queue = [...from]; queue.length;) {
-			const hash = queue.pop()!;
-			if (seen.has(hash)) continue;
-			seen.add(hash);
-			queue.push(...parents.get(hash)!);
-		}
-		return seen;
-	};
-	const onTrunk = trunk ? reach(hashes.get(trunk)!) : new Set<string>();
-	const mine = reach(head);
-	const shown = new Set([trunk, selected].filter(name => name) as string[]);
-	if (trunk) for (const [ref, hash] of hashes) if ([...reach(hash)].some(item => mine.has(item) && !onTrunk.has(item))) shown.add(ref);
-	const own = minus(reach(head, ...[...shown].map(ref => hashes.get(ref)!)), onTrunk);
-	let expected = own;
-	if (trunk) {
-		const spine: string[] = [];
-		for (let hash: string | undefined = hashes.get(trunk); hash; hash = parents.get(hash)![0]) spine.push(hash);
-		const touched = [...own].flatMap(hash => parents.get(hash)!).filter(hash => !own.has(hash));
-		if (onTrunk.has(head)) touched.push(head);
-		const depth = Math.max(0, ...touched.map(hash => {
-			const below = reach(hash);
-			const at = spine.findIndex(item => below.has(item));
-			return at < 0 ? spine.length : at;
-		}));
-		const cut = spine[depth + context + 1];
-		expected = new Set([...own, ...minus(onTrunk, cut ? reach(cut) : new Set())]);
-	}
-	const locals = reach(head, ...[...hashes].filter(([ref]) => ref.startsWith('refs/heads/')).map(([, hash]) => hash));
-	const remotes = reach(...[...hashes].filter(([ref]) => ref.startsWith('refs/remotes/')).map(([, hash]) => hash));
-	return { trunk, shown, own, expected, localOnly: minus(locals, remotes), remoteOnly: minus(remotes, locals) };
 }
 
 async function findAnswer(dir: string, context: number, slow: boolean) {

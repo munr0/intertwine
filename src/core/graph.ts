@@ -109,7 +109,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		trunk: trunk && { name: trunk.name, hash: trunk.hash, remote: trunk.remote },
 		badTrunk: trunk ? undefined : options.trunk || undefined,
 		branches,
-		commits: sortByParents(all),
+		commits: inOrder(all, [head, ...branches.filter(branch => branch.name !== trunk?.name).map(branch => branch.hash)]),
 		locals: refs.filter(ref => !ref.remote).sort((a, b) => b.date - a.date).map((ref): LocalBranch => ({
 			name: ref.name,
 			worktree: ref.worktree && ref.full !== headRef ? ref.worktree : undefined,
@@ -254,23 +254,38 @@ function readShallow(common: string): Set<string> {
 	return new Set(existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []);
 }
 
-/** Children before parents. Otherwise keeps the order given. */
-function sortByParents(commits: Commit[]): Commit[] {
+/**
+ * Children before parents. Walks down from the selected branch, and puts everything else just above the
+ * first commit that needs it: other branches above the commit they share, trunk above the fork. Adding or
+ * removing a branch tip only adds or removes its own rows, so nothing else is ever shuffled.
+ */
+export function inOrder(commits: Commit[], tips: string[]): Commit[] {
 	const byHash = new Map(commits.map(commit => [commit.hash, commit]));
-	const children = new Map(commits.map(commit => [commit.hash, 0]));
-	for (const commit of commits) for (const parent of commit.parents) children.set(parent, children.get(parent)! + 1);
-	const ready = commits.filter(commit => !children.get(commit.hash)).reverse();
-	const sorted: Commit[] = [];
-	while (ready.length) {
-		const commit = ready.pop()!;
-		sorted.push(commit);
-		for (const parent of commit.parents.toReversed()) {
-			const left = children.get(parent)! - 1;
-			children.set(parent, left);
-			if (!left) ready.push(byHash.get(parent)!);
-		}
+	const children = new Map(commits.map(commit => [commit.hash, [] as Commit[]]));
+	for (const commit of commits) for (const parent of commit.parents) children.get(parent)!.push(commit);
+	// Taken from the end, so trunk goes last and stays next to the commit it continues from. A commit's
+	// date and hash never change, so neither does this order.
+	for (const list of children.values()) {
+		list.sort((a, b) => Number(b.trunk) - Number(a.trunk) || a.date - b.date || (a.hash < b.hash ? -1 : 1));
 	}
-	return sorted;
+	const sorted = new Set<Commit>();
+	const add = (from: Commit) => {
+		for (const stack = [from]; stack.length;) {
+			const commit = stack.at(-1)!;
+			const above = children.get(commit.hash)!;
+			while (above.length && sorted.has(above.at(-1)!)) above.pop();
+			if (above.length) {
+				stack.push(above.pop()!);
+			} else {
+				sorted.add(commit);
+				stack.pop();
+			}
+		}
+	};
+	for (const tip of [...tips, ...byHash.keys()]) {
+		for (let commit = byHash.get(tip); commit && !sorted.has(commit); commit = byHash.get(commit.parents[0])) add(commit);
+	}
+	return [...sorted];
 }
 
 function readOperation(dir: string): { operation?: Operation; rebasing?: string } {

@@ -45,7 +45,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
 ## 4. Lines and layout
 
 - Trunk is pinned to lane 0 and the selected branch to lane 1.
-- Children are always above their parents.
+- Children are always above their parents. The selected branch comes first; anything else sits just above the first commit that needs it. Dates play no part, so a push to one branch never reorders the rows of another.
 - A line never passes through a commit it does not belong to. A merge line visibly ends at the commit that was merged, even when trunk has newer commits.
 - Lanes are reassigned only for branches that changed, so unrelated commits stay still.
 - Show 10 trunk commits below the oldest trunk commit that a shown branch touches (`intertwine.trunkContext`), counted along trunk's first parents. That is the oldest related merge-base, or an older fork point if trunk was merged into a branch since: its line has to end somewhere.
