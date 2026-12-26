@@ -1,0 +1,49 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        # On Windows the checks type into a PowerShell terminal, on Linux into Bash.
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: .vscode-test
+          key: ${{ runner.os }}-vscode-${{ hashFiles('tools/vscode.ts', 'package-lock.json') }}
+      - run: npm ci
+
+      - name: Verify (Windows)
+        if: runner.os == 'Windows'
+        run: npm run verify
+      # There is no display, so VS Code gets a virtual one.
+      - name: Verify (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" npm run verify
+
+      # Fonts differ between systems, so the first run on a new one has no pictures to compare with, and fails.
+      # Look at the ones it made, then add them to tools/screenshots/<platform>.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: failures-${{ runner.os }}
+          path: |
+            .tmp/screenshots
+            .tmp/failures
+          include-hidden-files: true

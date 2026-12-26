@@ -106,3 +106,8 @@ One line each: what was chosen, and why.
 
 - `npm run prove` plants 28 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All 28 are caught.
 - The first round missed one and caught two only by luck, so three checks were made stronger: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
+
+## CI and package
+
+- The workflow runs all of `verify` on Windows and Linux. It has never run, because nothing is pushed. The screenshot part will fail the first time on each new system, by design: fonts differ, so someone has to look at the new pictures and save them. They are uploaded for that.
+- `ui-package` is part of `verify`: it packages the extension in a copy of the project, installs the `.vsix` in a clean profile, and uses it there.

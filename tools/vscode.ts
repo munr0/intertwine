@@ -98,8 +98,13 @@ export async function until<T>(what: string, check: () => Promise<T> | T, timeou
 	throw new Error(`Timed out waiting for ${what} (last: ${last instanceof Error ? last.message.split('\n')[0] : JSON.stringify(last)})`);
 }
 
+/** The path of VS Code's own program, downloaded the first time. */
+export async function executable(version = process.env.VSCODE_VERSION ?? PINNED): Promise<string> {
+	return downloadAndUnzipVSCode({ version, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
+}
+
 export async function start(options: LaunchOptions): Promise<Session> {
-	const executable = await downloadAndUnzipVSCode({ version: options.version ?? process.env.VSCODE_VERSION ?? PINNED, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
+	const program = await executable(options.version);
 	const profile = options.profile ?? tempDir('profile');
 	writeSettings(profile, options.settings);
 
@@ -124,7 +129,7 @@ export async function start(options: LaunchOptions): Promise<Session> {
 	const env = Object.fromEntries(Object.entries({ ...gitEnv(), ...options.env })
 		.filter(([name]) => name !== 'ELECTRON_RUN_AS_NODE' && !name.startsWith('VSCODE_')));
 	const log = openSync(join(profile, 'code.log'), 'a');
-	const child = spawn(executable, args, { detached: true, env, stdio: ['ignore', log, log] });
+	const child = spawn(program, args, { detached: true, env, stdio: ['ignore', log, log] });
 	closeSync(log);
 	child.unref();
 	const session = { pid: child.pid!, port, profile };

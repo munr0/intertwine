@@ -43,13 +43,14 @@ export function subjects(graph: Frame): Promise<string[]> {
 }
 
 /** Runs the checks, saves a screenshot of every window when one fails, and closes them all at the end. */
-export async function runUi(): Promise<never> {
+export async function runUi(cleanup?: () => void): Promise<never> {
 	return run(
 		async () => {
 			await Promise.all(opened.map(async ({ window, scenario }) => {
 				await window.close();
 				removeTemp(scenario.root);
 			}));
+			cleanup?.();
 		},
 		async check => {
 			for (const { window, name } of opened) {
