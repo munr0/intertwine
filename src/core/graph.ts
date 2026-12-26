@@ -63,12 +63,17 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 
 	const tips = [...new Set([head, ...branches.map(branch => branch.hash)])];
 	const notTrunk = trunk ? [`^${trunk.hash}`] : [];
-	const commits = await readCommits(git, [`--max-count=${limit + 1}`], [...tips, ...notTrunk], signal);
+	const hasRemotes = refs.some(ref => ref.remote);
+	const [commits, localOnly, remoteOnly] = await Promise.all([
+		readCommits(git, [`--max-count=${limit + 1}`], [...tips, ...notTrunk], signal),
+		// Without remotes every commit is local only, and listing them all would take a while.
+		hasRemotes ? run(['rev-list', '--stdin', '--not', '--remotes'], tips) : [],
+		hasRemotes ? run(['rev-list', '--stdin', '--not', '--branches', 'HEAD'], tips) : [],
+	]);
 	const cutOff = commits.length > limit;
 	if (cutOff) commits.length = limit;
 
 	const gaps: Commit[] = [];
-	const cut: string[] = [];
 	if (trunk) {
 		const loaded = new Set(commits.map(commit => commit.hash));
 		// Where the shown branches leave trunk, or merged it.
@@ -82,7 +87,6 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
 		commits.push(...line.commits);
 		gaps.push(...line.gaps);
-		if (line.cut) cut.push(`^${line.cut}`);
 		if (cutOff) {
 			const present = new Set(line.commits.map(commit => commit.hash));
 			gaps.push(gap('gap:branches', [...new Set(touched)].filter(hash => present.has(hash)), false));
@@ -95,15 +99,12 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		gaps.at(-1)!.gap = { count: total - limit };
 	}
 
-	const [localOnly, remoteOnly] = (await Promise.all([
-		run(['rev-list', '--stdin', '--not', '--remotes'], [...tips, ...cut]),
-		run(['rev-list', '--stdin', '--not', '--branches', 'HEAD'], [...tips, ...cut]),
-	])).map(hashes => new Set(hashes));
-	const syncOf = (hash: string): Sync => localOnly.has(hash) ? 'local' : remoteOnly.has(hash) ? 'remote' : 'both';
+	const [local, remote] = [new Set(localOnly), new Set(remoteOnly)];
+	const syncOf = (hash: string): Sync => !hasRemotes || local.has(hash) ? 'local' : remote.has(hash) ? 'remote' : 'both';
 
 	const all = [...commits, ...gaps];
 	connect(all, gaps, readShallow(dirs.common));
-	for (const commit of all) commit.sync = syncOf(commit.gap ? commit.hash.replace(/^gap:/, '') : commit.hash);
+	for (const commit of all) commit.sync = syncOf(commit.hash.replace(/^gap:/, ''));
 	return {
 		root: dirs.root,
 		head: { hash: head, branch: branchName },
@@ -189,7 +190,7 @@ function gap(hash: string, parents: string[], trunk: boolean, count?: number): C
  * unless a shown branch grew from one.
  */
 async function readTrunk(git: Git, tip: string, touched: string[], context: number, limit: number, signal?: AbortSignal):
-	Promise<{ commits: Commit[]; gaps: Commit[]; cut?: string }> {
+	Promise<{ commits: Commit[]; gaps: Commit[] }> {
 	const input = [tip, ...touched].map(hash => `${hash}\n`).join('');
 	let next = new Map<string, string | undefined>();
 	let spine: string[] = [];
@@ -231,7 +232,7 @@ async function readTrunk(git: Git, tip: string, touched: string[], context: numb
 		gaps.push(gap(`gap:${spine[start]}`, [spine[i]], true, i - start));
 	}
 	if (cut) gaps.push(gap(`gap:${cut}`, [], true));
-	return { commits, gaps, cut: side.length && side.some(hash => !next.get(hash)) ? undefined : cut };
+	return { commits, gaps };
 }
 
 /** Points every parent that isn't loaded at the gap that stands for it, so no line just stops. */
@@ -293,6 +294,11 @@ export function inOrder(commits: Commit[], tips: string[]): Commit[] {
 		for (let commit = byHash.get(tip); commit && !sorted.has(commit); commit = byHash.get(commit.parents[0])) add(commit);
 	}
 	return [...sorted];
+}
+
+/** Whether Git is part-way through moving commits one at a time, or has stopped there. */
+export function isMidway(dir: string): boolean {
+	return ['rebase-merge', 'rebase-apply', 'sequencer'].some(name => existsSync(join(dir, name)));
 }
 
 function readOperation(dir: string): { operation?: Operation; rebasing?: string } {

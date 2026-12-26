@@ -18,7 +18,7 @@ export class Controller implements vscode.Disposable {
 	private readonly api: GitApi;
 	private readonly view: GraphView;
 	private readonly triggers = new Triggers(
-		() => this.refresh(),
+		restart => this.refresh(restart),
 		// If they could reach the remote, so may the next background fetch.
 		command => /\b(fetch|pull|push)\b/.test(command) && this.fetcher.retry(),
 	);
@@ -65,11 +65,14 @@ export class Controller implements vscode.Disposable {
 		this.refresh();
 	}
 
-	/** Reads the graph again. If a read is running, it is out of date already, so it is dropped for a new one. */
-	refresh(): void {
+	/**
+	 * Reads the graph again. If a read is running, another follows it. `restart` drops the running one instead,
+	 * when it is known to be out of date. File events alone don't say that: they can arrive long after the change.
+	 */
+	refresh(restart = false): void {
 		if (!this.view.visible) return;
 		if (this.running) {
-			this.running.abort();
+			if (restart) this.running.abort();
 			this.again = true;
 			return;
 		}

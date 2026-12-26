@@ -48,6 +48,10 @@ One line each: what was chosen, and why.
 - The details card lets the pointer through to the rows below, unless the message is too long to fit; then it can be entered and scrolled.
 - Screenshots are taken of the real page in headless Chromium, with theme colours captured from a real VS Code. They are exact and take seconds. The `ui-*` checks cover the real window.
 
+## Oldest version
+
+- All `ui-*` and `timed-*` checks were run on VS Code 1.93.1 too, by setting `VSCODE_VERSION`. The view and focus mode checks run on it in every `verify`. It needed one fix: there, a Terminal that comes into view with the panel takes the focus from the graph a moment later.
+
 ## Branch switcher
 
 - On Windows, arrow keys on a closed `<select>` pick each value they pass, which would check out every branch on the way. Here they only browse: Enter picks, Escape goes back. `showPicker()` would be simpler, but browsers block it in cross-origin iframes, and webviews are those.
@@ -68,7 +72,7 @@ One line each: what was chosen, and why.
 
 ## Live refresh
 
-- While a `git` command runs in the terminal, refreshes from file watchers wait for it, for up to 10 seconds. Without that, a rebase shows each of its steps, and what became of each commit is lost.
+- While a rebase, or anything else that moves commits one at a time, runs in the terminal, refreshes from file watchers wait for it, for up to 10 seconds. Otherwise each step would show, and what became of each commit would be lost. At first they waited for any `git` command, but then a late end-of-command event from the shell held up the backup too, and one merge took over a second.
 - Watcher events are gathered until files have been quiet for 250 ms. The end of a `git` command in the terminal refreshes at once. Measured from Git finishing to the graph showing it: about 0.4 s.
 - When the active terminal isn't in any open repo, the graph stays on the repo it was showing, rather than jumping to the first.
 - With more than one repo open, its name is shown beside the dropdown. Otherwise nothing would say which one the graph has followed the terminal to.
