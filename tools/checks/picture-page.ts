@@ -344,12 +344,14 @@ check('everything works from the keyboard', async () => {
 	moved.commits.splice(at, 0, { ...moved.commits[at], hash: above, parents: [tip], subject: 'New on trunk' });
 	moved.trunk!.hash = above;
 	moved.branches.find(branch => branch.name === moved.trunk!.name)!.hash = above;
-	await page.keyboard.press('End');
-	for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
-	const resting = await focused();
-	await graphPage.show(moved);
-	equal([await page.locator('.row', { hasText: 'New on trunk' }).count(), await focused()], [1, resting], 'focus, after trunk moved');
-	await graphPage.show(graph);
+	await page.keyboard.press('Home');
+	for (let last = ''; last !== await focused(); await page.keyboard.press('ArrowDown')) {
+		last = (await focused())!;
+		await graphPage.send({ type: 'graph', graph: moved, answered: Infinity });
+		equal([await page.locator('.row:not(.leaving)', { hasText: 'New on trunk' }).count(), await page.locator(`.row[data-id="${last}"]:focus`).count()], [1, 1], `new trunk row, and focus on ${last}`);
+		await graphPage.send({ type: 'graph', graph, answered: Infinity });
+	}
+	await graphPage.still();
 	await page.keyboard.press('Home');
 	await graphPage.show({ ...graph, head: { ...graph.head, hash: hash('F3') }, branches: graph.branches.map(branch => branch.name === 'login' ? { ...branch, hash: hash('F3') } : branch), commits: graph.commits.filter(commit => commit.hash !== hash('F4')) });
 	equal(await focused(), graph.commits.filter(commit => commit.hash !== hash('F4'))[0].hash, 'focus after its commit went away');

@@ -92,6 +92,7 @@ One line each: what was chosen, and why.
 - A line is known by its child commit, not by both ends. After a rebase it is still the same line, and its lower end slides from the old parent to the new one.
 - New commits grow from the nearest commit below them that was already there. For a plain commit that is the top of its own lane; for a fetch, it is the commit they branch off.
 - 420 ms, easing in and out. It eases only out when it interrupts another, so things already moving don't stop first.
+- A minimized window goes on updating, and shows the right graph when it comes back. Tried by hand.
 - When scrolled down, the commits in view stay put while rows come and go above. Not in the spec, but "unrelated commits stay still" should hold for someone reading further down too.
 - Motion is checked with the page's clock stopped and stepped by hand, so the numbers are exact on any machine. `timed-motion` then confirms, in real time in a real window, that the same animations play.
 
@@ -105,7 +106,7 @@ One line each: what was chosen, and why.
 ## Proving the checks
 
 - `npm run prove` plants 38 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
-- The first round missed one and caught two only by luck, so three checks were made stronger: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
+- The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
 

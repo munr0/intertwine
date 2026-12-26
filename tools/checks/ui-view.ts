@@ -53,7 +53,9 @@ check('Space opens a commit and leaves the keyboard in the graph', async () => {
 	await page.keyboard.press('Home');
 	await page.keyboard.press(' ');
 	await page.locator('.tab', { hasText: 'Show sign-in errors' }).waitFor();
-	await until('the keyboard to be back in the graph', inGraph);
+	// The diff would have taken the focus by now.
+	await new Promise(resolve => setTimeout(resolve, 1000));
+	assert(await inGraph(), 'the diff took the keyboard');
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press(' ');
 	await page.locator('.tab', { hasText: 'Remember me checkbox' }).waitFor();
