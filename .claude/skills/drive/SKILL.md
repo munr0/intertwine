@@ -1,0 +1,37 @@
+---
+name: drive
+description: Launch, drive and debug the Intertwine extension in a real, throwaway VS Code window. Use when you need to see the graph, click in it, type Git commands beside it, take screenshots, or work out why a UI check fails.
+---
+
+# Drive Intertwine
+
+`npm run drive -- <command>` opens a pinned VS Code (from `.vscode-test`) on a generated test repo and drives it over CDP. It never touches the user's own VS Code. Run `npm run build` first; a running window keeps the old build, so `stop` and `start` after a change.
+
+```powershell
+npm run build
+npm run drive -- start team
+npm run drive -- type "git commit --allow-empty -m Hello"
+npm run drive -- shot .tmp/after.png
+npm run drive -- stop
+```
+
+- `npm run drive -- help` lists every command, and the scenarios.
+- Always look at the screenshot. A passing selector doesn't mean it looks right.
+- Always `stop` when done. It stops only the window it started, by process ID, and deletes the temporary folders.
+- To drive two windows at once, set `DRIVE_SESSION` to a different name for each.
+
+For anything longer than a few steps, write a script with the same building blocks: `Window` in `tools/vscode.ts`, `buildScenario` in `tools/scenarios.ts`, and `git` and `pushFromTeammate` in `tools/repo.ts`. The files in `tools/checks/ui-*.ts` are examples.
+
+## Checks
+
+- `npm run verify` runs everything; `npm run verify -- logic` runs only the parts whose name contains `logic`.
+- `CHECK="some text" node tools/checks/<part>.ts` runs only the matching checks in one part.
+
+## Known traps
+
+- The graph is in a nested iframe with a random name. `Window.graph()` finds it by its content.
+- In the command palette, the top match can be a different command. `Window.command()` picks the exact name.
+- Dialogs are only clickable because of `"window.dialogStyle": "custom"`.
+- The first terminal command waits for a shell integration mark. Typing before that can lose keys.
+- VS Code 1.151 opens the secondary sidebar by default.
+- Browsers for headless checks live in `.vscode-test/browsers`, not in the shared Playwright folder: `playwright install` deletes browsers there that belong to other projects.

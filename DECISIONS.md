@@ -11,3 +11,11 @@ One line each: what was chosen, and why.
 - `engines.vscode` is `^1.93.0`, the first version with stable terminal shell integration, and `@types/vscode` is pinned to it, so using a newer API fails the type check.
 - Dropped the generator's Mocha setup. `verify` is the only test entry point, and most of it needs a real window or a browser.
 - `.gitattributes` forces LF, because `core.autocrlf` on Windows would otherwise make files differ between machines.
+
+## Tools
+
+- `drive` keeps one window open between commands, so a person or an agent can use it step by step.
+- Launches also pass `--shared-data-dir`, which the VS Code skill showed is needed for full isolation from the user's own VS Code.
+- `verify` runs its parts in separate processes, side by side, to keep the whole run short. Windows are limited to 4 at once, so motion timing isn't starved.
+- Headless Chromium is kept in `.vscode-test/browsers`. The first `playwright install` used the shared folder, and its clean-up removed an old Firefox and WebKit that no installed Playwright used any more.
+- `@playwright/cli` is run through `npx` and isn't a dependency. Its skill is saved in `.claude/skills/playwright-cli`.

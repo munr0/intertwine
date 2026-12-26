@@ -39,10 +39,11 @@
     "watch": "node esbuild.mjs --watch",
     "check-types": "tsc",
     "lint": "eslint src tools",
+    "drive": "node tools/drive.ts",
+    "verify": "node tools/verify.ts",
     "vscode:prepublish": "node esbuild.mjs --production"
   },
   "devDependencies": {
-    "@playwright/cli": "0.1.27",
     "@types/d3-ease": "3.0.2",
     "@types/d3-selection": "3.0.14",
     "@types/d3-timer": "3.0.2",

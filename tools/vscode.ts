@@ -1,0 +1,237 @@
+// Opens a throwaway VS Code with this extension, and drives it over the Chrome DevTools Protocol.
+// It never touches the user's own VS Code: every folder it uses is temporary, and it only stops the
+// process it started, by ID.
+
+import { downloadAndUnzipVSCode } from '@vscode/test-electron';
+import { spawn, spawnSync } from 'node:child_process';
+import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { dirname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { chromium, type Browser, type Frame, type Page } from 'playwright';
+import { gitEnv, removeTemp, tempDir } from './repo.ts';
+
+export const PINNED = '1.151.1';
+export const project = resolve(import.meta.dirname, '..');
+
+export interface LaunchOptions {
+	/** Folder, or .code-workspace file, to open. */
+	open: string;
+	settings?: Record<string, unknown>;
+	/** VS Code version. Defaults to the pinned one. */
+	version?: string;
+	/** Load the extension from here. Defaults to this project. `null` loads none, to test an installed .vsix. */
+	extension?: string | null;
+	/** Extra environment for VS Code and everything it starts. */
+	env?: NodeJS.ProcessEnv;
+	size?: { width: number; height: number };
+	/** Reuse a profile folder made earlier. */
+	profile?: string;
+}
+
+/** What a later process needs to find a window again. */
+export interface Session { pid: number; port: number; profile: string }
+
+const settings = {
+	'window.dialogStyle': 'custom',
+	'window.titleBarStyle': 'custom',
+	'window.commandCenter': false,
+	'window.newWindowDimensions': 'default',
+	'files.simpleDialog.enable': true,
+	'workbench.startupEditor': 'none',
+	'workbench.tips.enabled': false,
+	'workbench.welcomePage.walkthroughs.openOnInstall': false,
+	'workbench.colorTheme': 'Default Dark Modern',
+	'window.autoDetectColorScheme': false,
+	'update.mode': 'none',
+	'extensions.autoCheckUpdates': false,
+	'extensions.autoUpdate': false,
+	'telemetry.telemetryLevel': 'off',
+	'chat.disableAIFeatures': true,
+	'git.autofetch': false,
+	'git.openRepositoryInParentFolders': 'never',
+	'terminal.integrated.enablePersistentSessions': false,
+	'terminal.integrated.gpuAcceleration': 'off',
+};
+
+async function freePort(): Promise<number> {
+	const server = createServer();
+	await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+	const { port } = server.address() as { port: number };
+	await new Promise(done => server.close(done));
+	return port;
+}
+
+function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Polls until `check` returns something truthy. */
+export async function until<T>(what: string, check: () => Promise<T> | T, timeout = 15_000): Promise<NonNullable<T>> {
+	const end = Date.now() + timeout;
+	let last: unknown;
+	do {
+		try {
+			const value = await check();
+			if (value) return value;
+			last = value;
+		} catch (error) {
+			last = error;
+		}
+		await sleep(50);
+	} while (Date.now() < end);
+	throw new Error(`Timed out waiting for ${what} (last: ${last instanceof Error ? last.message.split('\n')[0] : JSON.stringify(last)})`);
+}
+
+export async function start(options: LaunchOptions): Promise<Session> {
+	const executable = await downloadAndUnzipVSCode({ version: options.version ?? PINNED, cachePath: join(project, '.vscode-test') });
+	const profile = options.profile ?? tempDir('profile');
+	const settingsFile = join(profile, 'user-data', 'User', 'settings.json');
+	mkdirSync(dirname(settingsFile), { recursive: true });
+	writeFileSync(settingsFile, JSON.stringify({ ...settings, ...options.settings }, null, 2));
+
+	const port = await freePort();
+	const args = [
+		`--user-data-dir=${join(profile, 'user-data')}`,
+		`--extensions-dir=${join(profile, 'extensions')}`,
+		`--shared-data-dir=${join(profile, 'shared-data')}`,
+		`--remote-debugging-port=${port}`,
+		'--disable-workspace-trust',
+		'--disable-updates',
+		'--skip-welcome',
+		'--skip-release-notes',
+		'--disable-backgrounding-occluded-windows',
+		'--disable-renderer-backgrounding',
+		'--password-store=basic',
+		...options.extension === null ? [] : [`--extensionDevelopmentPath=${options.extension ?? project}`],
+		...process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [],
+		options.open,
+	];
+	// Set when this runs inside a VS Code terminal, where it would make Code.exe start as plain Node or join that window.
+	const env = Object.fromEntries(Object.entries({ ...gitEnv(), ...options.env })
+		.filter(([name]) => name !== 'ELECTRON_RUN_AS_NODE' && !name.startsWith('VSCODE_')));
+	const log = openSync(join(profile, 'code.log'), 'a');
+	const child = spawn(executable, args, { detached: true, env, stdio: ['ignore', log, log] });
+	closeSync(log);
+	child.unref();
+	const session = { pid: child.pid!, port, profile };
+	try {
+		await until('VS Code to answer on its debugging port', async () => {
+			if (!alive(session.pid)) throw new Error('VS Code exited early');
+			return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok;
+		}, 60_000);
+	} catch (error) {
+		stop(session);
+		throw error;
+	}
+	return session;
+}
+
+export function stop({ pid }: Session): void {
+	if (!alive(pid)) return;
+	if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+	else process.kill(-pid, 'SIGKILL');
+}
+
+export class Window {
+	readonly session: Session;
+	readonly page: Page;
+	private readonly browser: Browser;
+
+	private constructor(session: Session, browser: Browser, page: Page) {
+		this.session = session;
+		this.browser = browser;
+		this.page = page;
+	}
+
+	static async launch(options: LaunchOptions): Promise<Window> {
+		const session = await start(options);
+		try {
+			const window = await Window.attach(session);
+			if (options.size) await window.resize(options.size.width, options.size.height);
+			return window;
+		} catch (error) {
+			stop(session);
+			throw error;
+		}
+	}
+
+	static async attach(session: Session): Promise<Window> {
+		const browser = await chromium.connectOverCDP(`http://127.0.0.1:${session.port}`);
+		const page = await until('the workbench', async () => {
+			for (const page of browser.contexts().flatMap(context => context.pages())) {
+				if (await page.locator('.monaco-workbench .statusbar').count()) return page;
+			}
+			return undefined;
+		}, 60_000);
+		page.setDefaultTimeout(10_000);
+		return new Window(session, browser, page);
+	}
+
+	/** Sets the size of the page. Works however the real window is covered or placed. */
+	async resize(width: number, height: number): Promise<void> {
+		await this.page.setViewportSize({ width, height });
+	}
+
+	/** Runs a command by its exact name in the command palette. The top match can be a different one. */
+	async command(title: string): Promise<void> {
+		await this.page.keyboard.press('F1');
+		const input = this.page.locator('.quick-input-widget:visible input').first();
+		await input.waitFor();
+		await input.fill(`>${title}`);
+		const row = this.page.locator('.quick-input-list .monaco-list-row').filter({
+			has: this.page.locator('.label-name').getByText(title, { exact: true }),
+		});
+		await row.first().click();
+	}
+
+	/** Types a command into the terminal that has focus last, opening one if needed. */
+	async type(command: string): Promise<void> {
+		await this.focusTerminal();
+		await this.page.keyboard.type(command);
+		await this.page.keyboard.press('Enter');
+	}
+
+	async focusTerminal(): Promise<void> {
+		const input = this.page.locator('.terminal-wrapper.active .xterm-helper-textarea');
+		if (!await input.count()) {
+			await this.command('Terminal: Create New Terminal');
+			await input.first().waitFor({ state: 'attached' });
+			// Shell integration marks each prompt; without it the first keys can arrive before the shell is ready.
+			await until('the shell prompt', () => this.page.locator('.terminal-wrapper.active .xterm-decoration.terminal-command-decoration').count(), 30_000);
+		}
+		await input.first().focus();
+	}
+
+	/** The graph's own document, two iframes deep. Found by its content, because the frame names are random. */
+	async graph(): Promise<Frame> {
+		return until('the graph view', async () => {
+			for (const frame of this.page.frames()) {
+				if (await frame.locator('#intertwine').count().catch(() => 0)) return frame;
+			}
+			return undefined;
+		}, 30_000);
+	}
+
+	async screenshot(path: string): Promise<void> {
+		mkdirSync(dirname(path), { recursive: true });
+		await this.page.screenshot({ path });
+	}
+
+	/** Lets go of the window without closing it. */
+	async detach(): Promise<void> {
+		await this.browser.close();
+	}
+
+	async close(): Promise<void> {
+		await this.browser.close().catch(() => undefined);
+		stop(this.session);
+		await until('VS Code to exit', () => !alive(this.session.pid));
+		removeTemp(this.session.profile);
+	}
+}
