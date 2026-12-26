@@ -24,7 +24,7 @@ const bugs: Bug[] = [
 	{ name: 'layout: a fold hides commits that a branch touches', file: 'src/core/layout.ts', from: 'if (!commit.trunk) for (const parent of commit.parents) keep.add(parent);', to: ';', parts: ['picture-layout'] },
 	{ name: 'layout: lanes are given out afresh every time', file: 'src/core/layout.ts', from: 'const last = before(strip);', to: 'const last = undefined as number | undefined;', parts: ['picture-layout'] },
 	{ name: 'layout: rows are ordered by date', file: 'src/core/graph.ts', from: 'for (const tip of [...tips, ...byHash.keys()])', to: 'for (const tip of [...byHash.keys()].reverse())', parts: ['picture-layout', 'screenshots'] },
-	{ name: 'picture: long branch names push the subject out of view', file: 'src/webview/style.css', from: '\tmax-width: min(30%, 200px);\n', to: '\tflex-shrink: 0;\n', parts: ['picture-page'] },
+	{ name: 'picture: long branch names push the subject out of view', file: 'src/webview/style.css', from: '\tmax-width: 45%;\n', to: '\tflex-shrink: 0;\n', parts: ['picture-page'] },
 	{ name: 'picture: unpushed commits look pushed', file: 'src/webview/scene.ts', from: 'local: { solid: 0, faint: 0 }', to: 'local: { solid: 1, faint: 0 }', parts: ['picture-page'] },
 	// Motion
 	{ name: 'motion: text jumps ahead of the dots', file: 'src/webview/scene.ts', from: '`translateY(${item.at.now.y - ROW / 2}px)`', to: '`translateY(${this.result!.rows.indexOf(item.row) * ROW}px)`', parts: ['motion'] },

@@ -12,8 +12,8 @@ const RADIUS = 4.5;
 /** Four dashes and gaps go around a dot. */
 const GAP = 2.8;
 const DASH = 2 * Math.PI * RADIUS / 4 - GAP;
-/** How visible a commit that is only on a remote is. */
-const FAINT = 0.4;
+/** How visible a commit that is only on a remote is. High contrast themes need it stronger. */
+const faintest = () => document.body.classList.contains('vscode-high-contrast') ? 0.6 : 0.4;
 
 export interface Handlers {
 	activate(row: Row): void;
@@ -74,6 +74,9 @@ export class Scene {
 	private result?: Layout;
 	/** The row that Tab goes to. */
 	private current?: string;
+	/** The row that the pointer is on, once it has moved there, and where the pointer was last. */
+	private pointed?: HTMLElement;
+	private pointer = { x: -1, y: -1 };
 	/** Set when the focused row went away, and another has to take its focus. */
 	private pendingFocus = false;
 
@@ -81,10 +84,13 @@ export class Scene {
 		this.scroll = scroll;
 		this.handlers = handlers;
 		new ResizeObserver(() => this.place(true)).observe(scroll);
+		// Another theme can need other shades.
+		new MutationObserver(() => this.place(true)).observe(document.body, { attributeFilter: ['class'] });
 		// On the document, so keys work as soon as VS Code focuses the view, before any row has been clicked.
 		document.addEventListener('keydown', event => {
 			if (!(event.target as Element).closest('select, button')) this.onKey(event);
 		});
+		document.addEventListener('pointerdown', event => { this.pointer = { x: event.screenX, y: event.screenY }; });
 		window.addEventListener('focus', () => {
 			if (document.activeElement === document.body) this.setCurrent(this.current)?.focus({ preventScroll: true });
 		});
@@ -325,8 +331,18 @@ export class Scene {
 			this.setCurrent(data().id);
 			this.handlers.activate(data());
 		});
-		row.addEventListener('pointerenter', () => this.handlers.point(data(), row, 'pointer'));
-		row.addEventListener('pointerleave', () => this.handlers.leave());
+		// Rows also move under a pointer that is still, which says nothing about what its owner is looking at.
+		row.addEventListener('pointermove', event => {
+			const still = event.screenX === this.pointer.x && event.screenY === this.pointer.y;
+			this.pointer = { x: event.screenX, y: event.screenY };
+			if (still || this.pointed === row) return;
+			this.pointed = row;
+			this.handlers.point(data(), row, 'pointer');
+		});
+		row.addEventListener('pointerleave', () => {
+			this.pointed = undefined;
+			this.handlers.leave();
+		});
 		row.addEventListener('blur', () => this.handlers.leave());
 		return row;
 	}
@@ -397,7 +413,7 @@ export class Scene {
 }
 
 /** `shown` and `faint` go from 0 to 1. */
-const opacity = (shown: number, faint: number) => shown * (1 - (1 - FAINT) * faint);
+const opacity = (shown: number, faint: number) => shown * (1 - (1 - faintest()) * faint);
 
 const circle = (r: number, y = 0) => `M${-r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 
@@ -425,10 +441,13 @@ export const syncText: Record<Commit['sync'], string> = {
 	remote: 'Remote only, not on any local branch',
 };
 
-/** The remote's name goes first when there is little room: the rest says more. */
+/** The remote's name gives way first when there is little room: the rest says more. */
 function branchLabel(name: string, remote = false): HTMLElement {
-	const cut = remote ? name.indexOf('/') : -1;
-	return cut < 0 ? el('span', 'branch', name) : el('span', 'branch', el('span', 'remote-name', name.slice(0, cut)), name.slice(cut));
+	const cut = remote ? name.indexOf('/') : 0;
+	const parts = remote ? [el('span', 'remote-name', name.slice(0, cut))] : [];
+	if (name.length <= 24) return el('span', 'branch', ...parts, name.slice(cut));
+	// The end of a long name often says which one it is, so the middle gives way instead.
+	return el('span', 'branch long', el('span', 'start', ...parts, name.slice(cut, -8)), el('span', 'end', name.slice(-8)));
 }
 
 function fill(element: HTMLElement, row: Row, graph: Graph, names: Branch[]): void {
@@ -458,6 +477,6 @@ function fill(element: HTMLElement, row: Row, graph: Graph, names: Branch[]): vo
 		...commit?.author ? [el('span', 'author', commit.author)] : [],
 	);
 	// Shown instead when the view is narrow.
-	const initials = commit?.author.split(/\s+/).map(word => [...word][0]).filter((_, i, all) => i === 0 || i === all.length - 1).join('');
+	const initials = commit?.author.match(/(?<![\p{L}\p{N}])\p{L}/gu)?.filter((_, i, all) => i === 0 || i === all.length - 1).join('');
 	element.querySelector<HTMLElement>('.author')?.setAttribute('data-initials', initials ?? '');
 }

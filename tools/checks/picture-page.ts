@@ -89,6 +89,7 @@ check('history that a limit cut off is said in the graph', async () => {
 
 check('sync state is drawn on every commit and line', async () => {
 	const { graph, hash } = await load('team');
+	const faint: Record<string, number> = {};
 	for (const theme of ['dark', 'light', 'hc-dark', 'hc-light'] as const) {
 		const page = await GraphPage.open(browser, { theme });
 		await page.show(graph);
@@ -102,8 +103,10 @@ check('sync state is drawn on every commit and line', async () => {
 		const remote = await style('S2');
 		equal([remote.dashed, remote.filled, remote.lineDashed], [false, true, false], `${theme}: remote only`);
 		assert(remote.opacity > 0.2 && remote.opacity < 0.7 && remote.lineOpacity === remote.opacity, `${theme}: remote only must be translucent, not ${remote.opacity}`);
+		faint[theme] = remote.opacity;
 		await page.close();
 	}
+	assert(faint['hc-dark'] > faint.dark && faint['hc-light'] > faint.light, 'high contrast themes need it stronger');
 });
 
 check('each row has its branch colour, author and subject', async () => {
@@ -138,8 +141,19 @@ check('long branch names are shortened and never push the subject out of view', 
 			return visible >= width * 0.25 ? [] : [`${row.textContent}: ${Math.round(visible)} px`];
 		}), width);
 		equal(bad, [], `subjects with too little room at ${width} px`);
-		const cut = await page.page.locator('.branch').evaluateAll(labels => labels.some(label => label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === 'ellipsis'));
-		assert(cut, 'no long name was shortened');
+		const cut = await page.page.locator('.branch').evaluateAll(labels => labels.some(label => { const start = getComputedStyle(label).display === 'flex' ? label.querySelector('.start')! : label; return start.scrollWidth > start.clientWidth && getComputedStyle(start).textOverflow === 'ellipsis'; }));
+		// At 1500 px they all fit.
+		equal(cut, width < 1500, `whether a long name was shortened at ${width} px`);
+		const shownStart = await page.page.locator('.branch.long').first().evaluate(label => label.getBoundingClientRect().left <= label.firstElementChild!.getBoundingClientRect().left && label.firstElementChild!.getBoundingClientRect().width > 20);
+		assert(shownStart, `the start of a long name is gone at ${width} px`);
+		if (width >= 690) {
+			// What can be read of each name: as much of its start as fits, and its end.
+			const read = await page.page.locator('.branch').evaluateAll(labels => labels.map(label => {
+				const [start, end] = [label.querySelector('.start'), label.querySelector('.end')];
+				return start ? `${start.textContent.slice(0, Math.floor(start.textContent.length * start.clientWidth / start.scrollWidth) - 1)}…${end!.textContent}` : label.textContent;
+			}));
+			equal(read.filter((name, i) => read.indexOf(name) !== i), [], `different branches that look the same at ${width} px`);
+		}
 		assert(await page.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the page scrolls sideways at ${width} px`);
 		await page.close();
 	}
@@ -185,6 +199,21 @@ check('hovering shows the details, and they never stay behind', async () => {
 		await page.waitForTimeout(150);
 		assert(await card.isHidden(), `the details stayed after ${name}`);
 	}
+	await page.close();
+});
+
+check('rows that move under a pointer that is still do not open details', async () => {
+	const { graph } = await load('team');
+	const graphPage = await GraphPage.open(browser);
+	const { page } = graphPage;
+	await graphPage.show(graph);
+	await graphPage.send({ type: 'offer' });
+	await page.locator('#stay').click();
+	await page.waitForTimeout(600);
+	assert(await page.locator('#details').isHidden(), 'saying no to the offer opened the details of whatever came up under the pointer');
+	const { x, y } = (await page.locator('.row').nth(1).boundingBox())!;
+	await page.mouse.move(x + 200, y + 10);
+	await page.locator('#details').waitFor();
 	await page.close();
 });
 
@@ -344,6 +373,7 @@ check('odd text is shown as it is', async () => {
 	const subjects = await page.page.locator('.subject').allInnerTexts();
 	assert(subjects.includes('<b>Not bold</b> & "quoted"'), 'HTML in a subject must not be read as HTML');
 	assert(subjects.includes('(no message)'), 'an empty message needs a stand-in');
+	equal(await page.page.locator('.author').evaluateAll(authors => authors.map(author => author.getAttribute('data-initials'))), ['AP', 'ZÅ', 'AP', 'AP'], 'initials');
 	assert((await page.page.locator('#note').innerText()).includes('intertwine.trunk'), 'the note must name the setting');
 	await page.show({ ...graph, badTrunk: 'nope' });
 	const note = await page.page.locator('#note').innerText();

@@ -111,3 +111,16 @@ One line each: what was chosen, and why.
 
 - The workflow runs all of `verify` on Windows and Linux. It has never run, because nothing is pushed. The screenshot part will fail the first time on each new system, by design: fonts differ, so someone has to look at the new pictures and save them. They are uploaded for that.
 - `ui-package` is part of `verify`: it packages the extension in a copy of the project, installs the `.vsix` in a clean profile, and uses it there.
+
+## Critics
+
+Round 1 found two serious problems, both in the details card, and six smaller ones. All eight are fixed.
+
+- **Details blocked the rows below** when they were too long to fit, and often were, beside a terminal. The card never takes the pointer now, and is much more compact. The wheel, or Shift+Down, reads on in one that still doesn't fit.
+- **Details vanished when the arrow keys scrolled the list.** They follow the row now.
+- **Long branch names looked the same.** They get up to 45% of the width, and give way in the middle, so both ends can be read. In narrow views they are still cut at the end.
+- **Mid-rebase, other branches entangled with yours lost their labels.** They are found from the branch being rebased as well as from HEAD. Changed in SPEC section 2.
+- **"Not now" opened the details** of the row that came up under the pointer. Only a pointer that moves opens them now.
+- **Remote-only commits were too dim in high contrast**, so they are stronger there.
+- **Initials could be an emoji.** Only letters count now.
+- The critic's window ignored `drive size`. The size only holds while something is connected, so `drive` sets it again with every command.

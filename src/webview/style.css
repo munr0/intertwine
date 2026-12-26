@@ -204,7 +204,7 @@ button:focus-visible {
 
 .fold[aria-expanded='true']::before { content: '▾'; }
 
-.subject, .branch, .author {
+.subject, .branch, .start, .author {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
@@ -217,23 +217,32 @@ button:focus-visible {
 .branch {
 	flex: 0 1 auto;
 	box-sizing: border-box;
-	max-width: min(30%, 200px);
+	max-width: 45%;
 	padding: 0 6px;
 	border: 1px solid var(--line);
 	border-radius: 4px;
 	font-size: 0.9em;
 }
 
+.branch.long { display: flex; }
+.end { flex: none; }
+
 .head .branch { font-weight: 600; }
 
 .others { flex: none; font-size: 0.9em; }
 
 .author {
-	flex: 0 1 auto;
+	flex: none;
 	max-width: 25%;
 }
 
 @media (width < 480px) {
+	.branch { max-width: 30%; }
+
+	/* No room for both halves, so the name is simply cut short. */
+	.branch.long { display: block; }
+	.branch .start { overflow: visible; }
+
 	.author, .remote-name { font-size: 0; }
 
 	.author::after {

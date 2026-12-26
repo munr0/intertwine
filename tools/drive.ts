@@ -7,7 +7,7 @@ import { keepTemp, pushFromTeammate, removeTemp } from './repo.ts';
 import { buildScenario, scenarios, type Scenario, type ScenarioName } from './scenarios.ts';
 import { letGo, project, start, stop, sweep, Window, type Session } from './vscode.ts';
 
-interface State { session: Session; scenario?: Omit<Scenario, 'commits'>; open: string }
+interface State { size?: [width: number, height: number]; session: Session; scenario?: Omit<Scenario, 'commits'>; open: string }
 
 const [verb = 'start', ...args] = process.argv.slice(2);
 const name = process.env.DRIVE_SESSION ?? 'default';
@@ -26,7 +26,7 @@ const usage = `npm run drive -- <command>
   text                    print the graph's text
   eval <expression>       evaluate JavaScript in the graph
   shot <file.png>         take a screenshot of the window
-  size <width> <height>   resize the page
+  size <width> <height>   draw the window at another size, from now on
   info                    print the folders in use
   stop                    close the window and delete its folders
 Set DRIVE_SESSION=<name> to drive several windows at once.`;
@@ -37,7 +37,10 @@ function read(): State {
 }
 
 async function withWindow(run: (window: Window) => Promise<unknown>): Promise<void> {
-	const window = await Window.attach(read().session);
+	const { session, size } = read();
+	const window = await Window.attach(session);
+	// The size only holds while something is connected, so every command sets it again.
+	if (size) await window.resize(...size);
 	try {
 		const result = await run(window);
 		if (result !== undefined) console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
@@ -81,7 +84,9 @@ const verbs: Record<string, () => Promise<void> | void> = {
 	text: () => withWindow(async window => (await window.graph()).locator('body').innerText()),
 	eval: () => withWindow(async window => (await window.graph()).evaluate(args.join(' '))),
 	shot: () => withWindow(window => window.screenshot(resolve(args[0]))),
-	size: () => withWindow(window => window.resize(Number(args[0]), Number(args[1]))),
+	size() {
+		writeFileSync(stateFile, JSON.stringify({ ...read(), size: [Number(args[0]), Number(args[1])] }));
+	},
 	info: () => console.log(JSON.stringify(read(), null, 2)),
 	stop() {
 		const { session, scenario } = read();
