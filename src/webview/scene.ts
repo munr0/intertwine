@@ -19,7 +19,8 @@ export interface Handlers {
 	activate(row: Row): void;
 	/** The pointer or the keyboard is on a row. */
 	point(row: Row, element: HTMLElement, how: 'pointer' | 'keyboard'): void;
-	leave(): void;
+	/** It has left. Only what it opened itself should close. */
+	leave(how?: 'pointer'): void;
 	/** Read on in details that don't fit. */
 	scroll(by: number): void;
 }
@@ -341,7 +342,7 @@ export class Scene {
 		});
 		row.addEventListener('pointerleave', () => {
 			this.pointed = undefined;
-			this.handlers.leave();
+			this.handlers.leave('pointer');
 		});
 		row.addEventListener('blur', () => this.handlers.leave());
 		return row;

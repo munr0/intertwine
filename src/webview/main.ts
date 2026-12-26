@@ -35,7 +35,7 @@ const scene = new Scene(byId('scroll'), {
 		}
 	},
 	point: (row, element, how) => row.commit && !row.commit.gap ? details.show(row.commit, graph!, element, how) : details.hide(),
-	leave: () => details.hide(),
+	leave: how => how === 'pointer' ? details.leave() : details.hide(),
 	scroll: by => details.scroll(by),
 });
 

@@ -24,7 +24,7 @@ export class Details {
 			else this.follow = undefined;
 		}, { passive: false });
 		window.addEventListener('blur', () => this.hide());
-		document.documentElement.addEventListener('pointerleave', () => this.hide());
+		document.documentElement.addEventListener('pointerleave', () => this.leave());
 	}
 
 	show(commit: Commit, graph: Graph, row: HTMLElement, how: 'pointer' | 'keyboard'): void {
@@ -32,6 +32,11 @@ export class Details {
 		this.follow = how === 'keyboard' ? () => this.place(row) : undefined;
 		// Quick to follow the pointer once open, but it doesn't flash up in passing.
 		this.timer = window.setTimeout(() => this.open(commit, graph, row), this.card.hidden && how === 'pointer' ? DELAY : 0);
+	}
+
+	/** The pointer has left a row. That is no reason to close what the keyboard opened. */
+	leave(): void {
+		if (!this.follow) this.hide();
 	}
 
 	hide(): void {

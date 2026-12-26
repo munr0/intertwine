@@ -280,6 +280,9 @@ check('everything works from the keyboard', async () => {
 	const { page } = graphPage;
 	await graphPage.show(graph);
 	const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-id'));
+	// The pointer rests on the graph, as it does on most desks, so rows also slide out from under it.
+	await page.mouse.move(300, 150);
+	await page.waitForTimeout(500);
 	await page.keyboard.press('Tab');
 	for (let i = 0; i < 5 && await focused() !== hash('F4'); i++) await page.keyboard.press('Tab');
 	equal(await focused(), hash('F4'), 'Tab reaches the first row');
