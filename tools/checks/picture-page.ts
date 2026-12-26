@@ -6,6 +6,7 @@ import { graphOfHistory, random, randomHistory } from '../random.ts';
 import { removeTemp } from '../repo.ts';
 import { checkPicture } from '../rules.ts';
 import { buildScenario, scenarios, type Scenario, type ScenarioName } from '../scenarios.ts';
+import { until } from '../vscode.ts';
 
 const browser = await openBrowser();
 const built = new Map<ScenarioName, Scenario>();
@@ -187,27 +188,60 @@ check('hovering shows the details, and they never stay behind', async () => {
 	await page.close();
 });
 
-check('a very long message can be read to its end', async () => {
+check('a very long message can be read to its end, and never blocks the rows below', async () => {
 	const { graph, hash } = await load('team');
 	const long = { ...graph, commits: graph.commits.map(commit => commit.hash === hash('F3') ? { ...commit, message: `${'A line of text\n'.repeat(80)}the end` } : commit) };
-	const graphPage = await GraphPage.open(browser, { height: 300 });
+	// The size of the graph beside a terminal, in a panel that hasn't been made any bigger.
+	const graphPage = await GraphPage.open(browser, { width: 395, height: 190 });
 	const { page } = graphPage;
 	await graphPage.show(long);
-	await page.locator(`.row[data-id="${hash('F3')}"]`).hover();
+	const row = (name: string) => page.locator(`.row[data-id="${hash(name)}"]`);
 	const card = page.locator('#details');
-	await card.waitFor();
+	const shows = (name: string) => page.waitForFunction(hash => { const card = document.getElementById('details')!; return !card.hidden && card.textContent.includes(hash); }, hash(name));
+	const middle = async (name: string) => { const box = (await row(name).boundingBox())!; return [box.x + 150, box.y + box.height / 2] as const; };
+	const atEnd = () => card.evaluate(card => card.scrollTop + card.clientHeight >= card.scrollHeight - 1);
+
+	await page.mouse.move(...await middle('F3'));
+	await shows('F3');
 	const box = (await card.boundingBox())!;
-	assert(box.y >= 0 && box.y + box.height <= 300, 'the details go past the edge of the view');
-	// Straight down from the row, into the card.
-	const rowBox = (await page.locator(`.row[data-id="${hash('F3')}"]`).boundingBox())!;
-	await page.mouse.move(box.x + 40, rowBox.y + 12);
-	await page.mouse.move(box.x + 40, box.y + 20, { steps: 5 });
-	await page.waitForTimeout(200);
-	assert(await card.isVisible(), 'the details closed on the way to them');
+	assert(box.y >= 0 && box.y + box.height <= 190, 'the details go past the edge of the view');
+	const top = await page.locator('#scroll').evaluate(element => element.scrollTop);
 	await page.mouse.wheel(0, 5000);
-	await page.waitForFunction(() => { const card = document.getElementById('details')!; return card.scrollTop + card.clientHeight >= card.scrollHeight - 1; });
-	await page.mouse.move(5, 290);
-	await page.waitForFunction(hash => { const card = document.getElementById('details')!; return card.hidden || !card.textContent.includes(hash); }, hash('F3'));
+	await until('the end of the message', atEnd);
+	equal(await page.locator('#scroll').evaluate(element => element.scrollTop), top, 'the wheel reads the message before it moves the graph');
+
+	// Straight down, over the card: the rows there work as if it weren't there.
+	await page.mouse.move(...await middle('P1'), { steps: 4 });
+	await shows('P1');
+	await page.mouse.move(...await middle('F2'), { steps: 4 });
+	await page.mouse.down();
+	await page.mouse.up();
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F2') }, 'a click below the card');
+	assert(await card.isHidden(), 'the details stayed after a click');
+
+	await page.keyboard.press('Home');
+	await page.keyboard.press('ArrowDown');
+	await shows('F3');
+	for (let i = 0; i < 80 && !await atEnd(); i++) await page.keyboard.press('Shift+ArrowDown');
+	assert(await atEnd(), 'Shift+Down must reach the end');
+	await page.close();
+});
+
+check('ordinary details fit beside a terminal in a panel of the usual size', async () => {
+	const { graph } = await load('team');
+	const graphPage = await GraphPage.open(browser, { width: 395, height: 190 });
+	const { page } = graphPage;
+	await graphPage.show(graph);
+	const cut: string[] = [];
+	for (const row of await page.locator('.row:not(.fold, .gap)').all()) {
+		await row.scrollIntoViewIfNeeded();
+		await row.hover();
+		await page.locator('#details').waitFor();
+		if (await page.locator('#details.long').count()) cut.push(await row.locator('.subject').innerText());
+		await page.keyboard.press('Escape');
+	}
+	// A subject, a blank line and two more lines are already a lot for a card in 190 pixels.
+	equal(cut.filter(subject => subject !== 'Validate email'), [], 'commits whose details were cut off');
 	await page.close();
 });
 
@@ -224,6 +258,21 @@ check('everything works from the keyboard', async () => {
 	equal(await focused(), hash('F3'), 'down');
 	await page.locator('#details').waitFor();
 	assert((await page.locator('#details').innerText()).includes(hash('F3')), 'focus shows the details');
+	// All the way down and up again, which scrolls the list.
+	for (const key of ['ArrowDown', 'ArrowUp']) {
+		for (let last = ''; last !== await focused();) {
+			last = (await focused())!;
+			if (!/^(fold|gap):/.test(last)) {
+				await until(`the details of ${last.slice(0, 9)}, after ${key}`, () => page.evaluate(hash => {
+					const [card, row] = [document.getElementById('details')!, document.activeElement!.getBoundingClientRect()];
+					const box = card.getBoundingClientRect();
+					return !card.hidden && card.textContent.includes(hash) && box.top >= 0 && box.bottom <= innerHeight && (box.top >= row.bottom - 1 || box.bottom <= row.top + 1);
+				}, last), 3000);
+			}
+			await page.keyboard.press(key);
+		}
+	}
+	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Escape');
 	assert(await page.locator('#details').isHidden(), 'Escape hides them');
 	await page.keyboard.press('Enter');

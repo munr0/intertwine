@@ -20,6 +20,8 @@ export interface Handlers {
 	/** The pointer or the keyboard is on a row. */
 	point(row: Row, element: HTMLElement, how: 'pointer' | 'keyboard'): void;
 	leave(): void;
+	/** Read on in details that don't fit. */
+	scroll(by: number): void;
 }
 
 /** One row and its dot, for as long as it is on screen. */
@@ -336,7 +338,9 @@ export class Scene {
 		const step: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity };
 		const row = rows[at];
 		if (event.ctrlKey || event.altKey || event.metaKey || !row) return;
-		if (event.key in step) {
+		if (event.shiftKey && /^Arrow(Up|Down)$/.test(event.key)) {
+			this.handlers.scroll(event.key === 'ArrowDown' ? 40 : -40);
+		} else if (event.key in step) {
 			const next = rows[Math.max(0, Math.min(rows.length - 1, at + step[event.key]))];
 			const element = this.focus(next.id);
 			if (element) this.handlers.point(next, element, 'keyboard');

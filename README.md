@@ -1,3 +1,65 @@
 # Intertwine
 
-A live, animated commit graph of only the branches entangled with yours, beside a Git terminal. Work in progress: see [SPEC.md](SPEC.md).
+A Visual Studio Code extension that draws a live, animated commit graph of only the branches tangled up with yours, right beside your Git terminal.
+
+Most graphs show every branch in the repo, or only your own. Neither answers the question that matters before you push, merge or rebase: *whose work is entangled with mine right now, and what state is it in?* Intertwine shows trunk, your branch, and any branch that shares unmerged commits with it. Everything else stays hidden.
+
+<img src="media/demo.gif" width="1000" alt="A commit, a push and a rebase typed in the terminal, with the graph reacting to each">
+
+You type Git commands as usual, and the graph reacts within a second. After a rebase, each commit slides to its new place, so you can see what became of it.
+
+## Reading the graph
+
+Every commit shows where it is, not only the branch labels:
+
+| Looks | Means |
+|-|-|
+| Solid | On a local branch and a remote one |
+| Dashed | Local only – not pushed yet |
+| Faint | Remote only – someone else's, or not pulled yet |
+
+- Trunk is the grey line on the left, your branch is the blue one beside it.
+- Long stretches of trunk that nobody's branch touches fold into one row. Click it to unfold.
+- A short stub on a trunk commit means it merged a branch that has nothing to do with yours.
+- Hover a commit for its details, or click it to see its changes in the multi-file diff.
+
+A branch is related if it shares at least one commit with yours that isn't on trunk yet. That covers people who branched off your work, and people whose unmerged work you rebased onto. The flip side: after you rebase a whole branch, your old `origin/` copy shares nothing with it any more, and disappears until you push.
+
+## Usage
+
+### Focus mode
+
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> (<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> on macOS) turns VS Code into graph + terminal. Press it again to bring everything back. Your editor tabs are never touched.
+
+<img src="media/focus-mode.png" width="1000" alt="Focus mode: the graph on the left, a terminal on the right">
+
+The **Graph** button in the status bar and **Intertwine: Toggle Focus Mode** in the command palette do the same. The first time, Intertwine offers to move the Terminal beside the graph. To move it back later, run **View: Reset View Locations** – that resets any other views you've moved too.
+
+### Switch branches
+
+Pick a branch in the dropdown at the top left to check it out, or use `git switch` in the terminal – both stay in sync. If uncommitted changes are in the way, **Stash & Switch** puts them aside; `git stash pop` brings them back.
+
+### From the keyboard
+
+<kbd>↑</kbd> and <kbd>↓</kbd> move between commits, <kbd>Enter</kbd> opens one or toggles a fold. In the branch dropdown, the arrow keys only browse. <kbd>Enter</kbd> checks the branch out.
+
+## Settings
+
+- `intertwine.trunk` – the branch that others are merged into, such as `main` or `origin/develop` (default: the default branch of `origin`, then `main`, then `master`)
+- `intertwine.trunkContext` – how many trunk commits to show below the oldest one your branches touch (default: 10)
+- `intertwine.autoFetch` – fetch in the background while the graph is visible (default: on)
+- `intertwine.fetchInterval` – minutes between background fetches (default: 5)
+
+Background fetches never ask for a password. If a remote needs one, the fetch fails quietly and a small note says so.
+
+## Development
+
+```sh
+npm ci
+npm run build
+npm run drive -- start team   # try it in a throwaway VS Code, on a generated repo
+npm run verify                # every check, about two minutes
+npm run prove                 # plant bugs, to check the checks
+```
+
+`verify` downloads its own copies of VS Code and Chromium into `.vscode-test`, and never touches yours. [SPEC.md](SPEC.md) says what this is meant to be, and [DECISIONS.md](DECISIONS.md) why it is the way it is.

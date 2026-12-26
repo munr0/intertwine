@@ -4,56 +4,69 @@ import { syncText } from './scene.ts';
 
 const DELAY = 300;
 
-/** The card with a commit's details. It never outlives the pointer or the focus that opened it. */
+/**
+ * The card with a commit's details. It never takes the pointer, so it can't get in the way of the rows below,
+ * and it never outlives the pointer or the focus that opened it.
+ */
 export class Details {
 	private readonly card: HTMLElement;
 	private timer = 0;
+	/** Puts the card beside its row again. Only set when the keyboard opened it. */
+	private follow?: () => void;
 
 	constructor(card: HTMLElement, scroll: HTMLElement) {
 		this.card = card;
-		card.addEventListener('pointerleave', () => this.hide());
-		scroll.addEventListener('scroll', () => this.hide(), { passive: true });
+		// The arrow keys scroll too, to reach the row whose details they show.
+		scroll.addEventListener('scroll', () => this.follow ? this.follow() : this.hide(), { passive: true });
+		// The wheel first reads a card that is too long to show at once, and only then moves the graph.
+		scroll.addEventListener('wheel', event => {
+			if (this.scroll(event.deltaY)) event.preventDefault();
+			else this.follow = undefined;
+		}, { passive: false });
 		window.addEventListener('blur', () => this.hide());
 		document.documentElement.addEventListener('pointerleave', () => this.hide());
 	}
 
 	show(commit: Commit, graph: Graph, row: HTMLElement, how: 'pointer' | 'keyboard'): void {
 		clearTimeout(this.timer);
+		this.follow = how === 'keyboard' ? () => this.place(row) : undefined;
 		// Quick to follow the pointer once open, but it doesn't flash up in passing.
 		this.timer = window.setTimeout(() => this.open(commit, graph, row), this.card.hidden && how === 'pointer' ? DELAY : 0);
 	}
 
 	hide(): void {
 		clearTimeout(this.timer);
-		// Lets the pointer move from the row into a card that needs scrolling.
-		this.timer = window.setTimeout(() => {
-			if (!this.card.matches('.long:hover')) this.close();
-		}, this.card.matches('.long') ? 60 : 0);
-		if (!this.card.matches('.long')) this.close();
+		this.follow = undefined;
+		this.card.hidden = true;
 	}
 
-	close(): void {
-		clearTimeout(this.timer);
-		this.card.hidden = true;
+	/** Scrolls a card that doesn't fit. `false` when there is nothing left to scroll that way. */
+	scroll(by: number): boolean {
+		const before = this.card.scrollTop;
+		if (!this.card.hidden) this.card.scrollTop += by;
+		return this.card.scrollTop !== before;
 	}
 
 	private open(commit: Commit, graph: Graph, row: HTMLElement): void {
 		if (!row.isConnected) return;
 		const { card } = this;
 		const branches = graph.branches.filter(branch => branch.hash === commit.hash).map(branch => branch.name);
-		const date = new Date(commit.date * 1000);
+		const date = new Date(commit.date * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 		card.replaceChildren(
 			el('div', 'message', commit.message || '(no message)'),
-			el('dl', '',
-				el('dt', '', 'Commit'), el('dd', 'hash', commit.hash),
-				el('dt', '', 'Author'), el('dd', '', `${commit.author} <${commit.email}>`),
-				el('dt', '', 'Date'), el('dd', '', date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })),
-				...branches.length ? [el('dt', '', branches.length > 1 ? 'Branches' : 'Branch'), el('dd', '', branches.join(', '))] : [],
-				el('dt', '', 'State'), el('dd', '', syncText[commit.sync]),
-				...commit.hidden ? [el('dt', '', 'Merged'), el('dd', '', 'A branch that nothing here grew from, so it is hidden')] : [],
-			),
+			el('div', 'facts', `${commit.author} <${commit.email}>, ${date}`),
+			el('div', 'facts', [syncText[commit.sync], ...branches].join(' · ')),
+			...commit.hidden ? [el('div', 'facts', 'Merges a branch that nothing here grew from, so it is hidden')] : [],
+			el('div', 'facts hash', commit.hash),
+			el('div', 'read-on', 'Scroll, or press Shift+↓, to read on'),
 		);
 		card.hidden = false;
+		this.place(row);
+		card.scrollTop = 0;
+	}
+
+	private place(row: HTMLElement): void {
+		const { card } = this;
 		card.classList.remove('long');
 		card.style.maxHeight = '';
 		// Below the row if it fits, else on the side with more room. Never over the row itself.
@@ -63,11 +76,10 @@ export class Details {
 		const height = card.offsetHeight;
 		const under = height <= below || below >= above;
 		const room = under ? below : above;
+		card.classList.toggle('long', height > room);
 		card.style.maxHeight = `${room}px`;
 		card.style.top = under ? `${at.bottom}px` : `${at.top - Math.min(height, room)}px`;
 		const graphWidth = parseFloat(getComputedStyle(row).paddingLeft);
 		card.style.left = `${Math.max(4, Math.min(graphWidth, window.innerWidth - card.offsetWidth - 4))}px`;
-		// Only a card that needs scrolling takes the pointer. Others let it through to the rows below.
-		card.classList.toggle('long', height > room);
 	}
 }
