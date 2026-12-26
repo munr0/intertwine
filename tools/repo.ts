@@ -1,10 +1,11 @@
 // Builds throwaway Git repos. Whole histories go through one `git fast-import`,
 // because on Windows a process per commit would make random testing too slow.
 
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 const tempRoot = join(realpathSync.native(tmpdir()), 'intertwine');
 
@@ -46,6 +47,11 @@ export function git(cwd: string, ...args: string[]): string {
 	return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 }).trimEnd();
 }
 
+/** The same, without blocking, so many repos can be checked at once. */
+export async function gitAsync(cwd: string, ...args: string[]): Promise<string> {
+	return (await promisify(execFile)('git', args, { cwd, env, maxBuffer: 1 << 28, windowsHide: true })).stdout.trimEnd();
+}
+
 export interface CommitOptions {
 	parents?: string[];
 	message?: string;
@@ -71,14 +77,14 @@ export class RepoBuilder {
 		const mark = this.marks.size + 1;
 		const date = this.date = options.date ?? this.date + 3600;
 		const who = `${author} <${author.split(' ')[0].toLowerCase()}@example.com> ${date} +0000`;
-		// Merges take both sides, as a clean `git merge` would.
-		const tree = Object.assign({}, ...parents.toReversed().map(parent => this.trees.get(parent)), files) as Record<string, string>;
+		// Merges take both sides, as a clean `git merge` would. Other commits inherit their parent's files.
+		const tree = Object.assign(Object.create(parents.length === 1 ? this.trees.get(parents[0])! : null), ...parents.length > 1 ? parents.toReversed().map(parent => flat(this.trees.get(parent)!)) : [], files) as Record<string, string>;
 		this.trees.set(name, tree);
 		const from = parents.map((parent, i) => `${i ? 'merge' : 'from'} :${this.mark(parent)}\n`).join('');
 		this.marks.set(name, mark);
 		this.out.push(
-			`commit refs/build/tmp\nmark :${mark}\nauthor ${who}\ncommitter ${who}\n${data(message)}${from}deleteall\n`,
-			...Object.entries(tree).map(([path, content]) => `M 100644 inline ${path}\n${data(content)}`),
+			`commit refs/build/tmp\nmark :${mark}\nauthor ${who}\ncommitter ${who}\n${data(message)}${from}`,
+			...Object.entries(parents.length > 1 ? flat(tree) : files).map(([path, content]) => `M 100644 inline ${path}\n${data(content)}`),
 			// Each commit starts from its own parents, never from the last commit written.
 			`reset refs/build/tmp\n\n`,
 		);
@@ -108,9 +114,12 @@ export class RepoBuilder {
 
 	/** Writes the repo and returns the hash of every named commit. */
 	build(dir: string, options: { checkout?: boolean; remote?: string } = {}): Map<string, string> {
-		mkdirSync(dir, { recursive: true });
-		git(dir, 'init', '-q', '-b', this.head);
-		const marks = join(dir, '.git', 'build-marks');
+		// What `git init` would make, without starting a process.
+		const files = join(dir, '.git');
+		for (const folder of ['objects', 'refs']) mkdirSync(join(files, folder), { recursive: true });
+		writeFileSync(join(files, 'HEAD'), `ref: refs/heads/${this.head}\n`);
+		writeFileSync(join(files, 'config'), '[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n');
+		const marks = join(files, 'build-marks');
 		execFileSync('git', ['fast-import', '--quiet', '--force', `--export-marks=${marks}`], {
 			cwd: dir, env, input: [...this.out, ...this.refs, 'reset refs/build/tmp\nfrom 0000000000000000000000000000000000000000\n\n'].join(''),
 		});
@@ -119,20 +128,27 @@ export class RepoBuilder {
 			return [Number(mark.slice(1)), hash];
 		}));
 		if (this.refs.some(ref => ref.startsWith('reset refs/remotes/origin/main\n'))) {
-			git(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+			writeFileSync(join(files, 'refs', 'remotes', 'origin', 'HEAD'), 'ref: refs/remotes/origin/main\n');
 		}
 		if (options.remote) {
 			git(tempRoot, 'init', '-q', '--bare', '-b', 'main', options.remote);
 			git(dir, 'remote', 'add', 'origin', options.remote);
 			git(dir, 'push', '-q', 'origin', 'refs/remotes/origin/*:refs/heads/*', '^refs/remotes/origin/HEAD');
 			const names = this.refs.map(ref => /^reset refs\/(?:heads|remotes)\/(.*)\n/.exec(ref)![1]);
-			appendFileSync(join(dir, '.git', 'config'), names
+			appendFileSync(join(files, 'config'), names
 				.filter(name => names.includes(`origin/${name}`))
 				.map(name => `[branch "${name}"]\n\tremote = origin\n\tmerge = refs/heads/${name}\n`).join(''));
 		}
 		if (options.checkout !== false) git(dir, 'reset', '-q', '--hard');
 		return new Map([...this.marks].map(([name, mark]) => [name, hashOf.get(mark)!]));
 	}
+}
+
+/** Trees inherit from their parent's, so that long histories stay cheap. */
+function flat(tree: Record<string, string>): Record<string, string> {
+	const all: Record<string, string> = {};
+	for (const path in tree) all[path] = tree[path];
+	return all;
 }
 
 function data(text: string): string {

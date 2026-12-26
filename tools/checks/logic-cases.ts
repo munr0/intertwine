@@ -1,0 +1,196 @@
+// Named cases for the core that random repos don't reach: limits, missing trunks, shallow clones,
+// operations in progress, and repos with a great many refs.
+
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Git } from '../../src/core/git.ts';
+import { findDirs, readGraph, type GraphOptions } from '../../src/core/graph.ts';
+import type { Graph } from '../../src/protocol.ts';
+import { assert, check, equal, run } from '../check.ts';
+import { git, RepoBuilder, removeTemp, tempDir } from '../repo.ts';
+
+const root = tempDir('cases');
+let count = 0;
+const folder = () => join(root, `repo-${count++}`);
+
+async function maybeGraph(dir: string, options?: GraphOptions): Promise<Graph | undefined> {
+	const repo = new Git(dir);
+	const dirs = await findDirs(repo);
+	return dirs && readGraph(repo, dirs, options);
+}
+
+async function graphOf(dir: string, options?: GraphOptions): Promise<Graph> {
+	const graph = await maybeGraph(dir, options);
+	assert(graph, 'no graph');
+	return graph;
+}
+
+/** Every parent is present, so no line can just stop. */
+function assertConnected(graph: Graph): void {
+	const hashes = new Set(graph.commits.map(commit => commit.hash));
+	for (const commit of graph.commits) for (const parent of commit.parents) assert(hashes.has(parent), `${commit.subject} lost its parent`);
+}
+
+const names = (graph: Graph) => graph.branches.map(branch => branch.name).sort();
+
+function feature(trunkLength: number, fork: number, own = 1): RepoBuilder {
+	const builder = new RepoBuilder().chain('T', trunkLength).chain('F', own, `T${fork}`);
+	builder.head = 'work';
+	return builder.branch('origin/main', `T${trunkLength}`).branch('work', `F${own}`);
+}
+
+check('trunk setting wins, then origin/HEAD, then main, then master', async () => {
+	const dir = folder();
+	const builder = new RepoBuilder().chain('T', 3).chain('F', 1, 'T1')
+		.branch('work', 'F1').branch('main', 'T2').branch('master', 'T1').branch('origin/master', 'T3').branch('develop', 'T3').branch('origin/main', 'T3');
+	builder.head = 'work';
+	builder.build(dir, { checkout: false });
+	equal((await graphOf(dir)).trunk?.name, 'origin/main', 'from origin/HEAD');
+	equal((await graphOf(dir, { trunk: 'develop' })).trunk?.name, 'develop', 'from the setting');
+	equal((await graphOf(dir, { trunk: 'origin/master' })).trunk?.name, 'origin/master', 'from the setting, a remote branch');
+	git(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master');
+	equal((await graphOf(dir)).trunk?.name, 'origin/master', 'from origin/HEAD, when it is master');
+	git(dir, 'symbolic-ref', '-d', 'refs/remotes/origin/HEAD');
+	equal((await graphOf(dir)).trunk?.name, 'origin/main', 'origin/main first');
+	git(dir, 'update-ref', '-d', 'refs/remotes/origin/main');
+	equal((await graphOf(dir)).trunk?.name, 'main', 'then main');
+	git(dir, 'update-ref', '-d', 'refs/heads/main');
+	equal((await graphOf(dir)).trunk?.name, 'origin/master', 'then origin/master');
+	git(dir, 'update-ref', '-d', 'refs/remotes/origin/master');
+	equal((await graphOf(dir)).trunk?.name, 'master', 'then master');
+});
+
+check('no trunk: only the selected branch', async () => {
+	const dir = folder();
+	const builder = new RepoBuilder().chain('A', 3).chain('B', 2, 'A2').branch('work', 'A3').branch('other', 'B2');
+	builder.head = 'work';
+	builder.build(dir, { checkout: false });
+	for (const options of [{}, { trunk: 'nope' }]) {
+		const graph = await graphOf(dir, options);
+		equal(graph.trunk, undefined, 'trunk');
+		equal(graph.badTrunk, options.trunk, 'the setting that did not match');
+		equal(names(graph), ['work'], 'branches');
+		equal(graph.commits.map(commit => commit.subject), ['A3', 'A2', 'A1'], 'commits');
+	}
+});
+
+check('a branch with no commits of its own shows trunk and its tip', async () => {
+	const dir = folder();
+	const builder = new RepoBuilder().chain('T', 40).branch('origin/main', 'T40').branch('work', 'T30').branch('other', 'T35');
+	builder.head = 'work';
+	builder.build(dir, { checkout: false });
+	const graph = await graphOf(dir);
+	equal(names(graph), ['origin/main', 'work'], 'branches');
+	equal(graph.commits.filter(commit => !commit.gap).length, 21, 'trunk from its tip to 10 below the branch');
+});
+
+check('a remote branch with the same name but no shared work is hidden', async () => {
+	const dir = folder();
+	const builder = feature(5, 3).chain('X', 2, 'T3').branch('origin/work', 'X2');
+	builder.build(dir, { checkout: false });
+	equal(names(await graphOf(dir)), ['origin/main', 'work'], 'branches');
+});
+
+check('limits say what they left out and never drop a connection', async () => {
+	const dir = folder();
+	feature(3000, 800, 3).build(dir, { checkout: false });
+	const graph = await graphOf(dir, { limit: 100 });
+	assertConnected(graph);
+	const real = graph.commits.filter(commit => !commit.gap);
+	assert(real.length < 130, `loaded ${real.length} commits`);
+	const subjects = real.map(commit => commit.subject);
+	for (const subject of ['F1', 'T3000', 'T800', 'T790']) assert(subjects.includes(subject), `${subject} is missing`);
+	const left = graph.commits.flatMap(commit => commit.gap?.count ?? []).reduce((a, b) => a + b, 0);
+	equal(left + real.length, 3 + (3000 - 790 + 1), 'loaded and left-out commits add up');
+	equal(graph.commits.at(-1)?.gap, {}, 'the last row says that history goes on');
+
+	const long = folder();
+	feature(20, 15, 300).build(long, { checkout: false });
+	const capped = await graphOf(long, { limit: 100 });
+	assertConnected(capped);
+	equal(capped.commits.find(commit => commit.hash === 'gap:branches')?.gap?.count, 200, 'branch commits left out');
+	const fork = capped.commits.find(commit => commit.subject === 'T15')!;
+	equal(capped.commits.find(commit => commit.hash === 'gap:branches')?.parents, [fork.hash], 'the cut branch still joins trunk');
+});
+
+check('a shallow clone says its history is cut', async () => {
+	const dir = folder();
+	feature(9, 5, 2).build(dir, { checkout: false });
+	const clone = folder();
+	git(root, 'clone', '-q', '--depth=2', '--no-single-branch', `file://${dir.replaceAll('\\', '/')}`, clone);
+	const graph = await graphOf(clone);
+	assertConnected(graph);
+	assert(graph.commits.some(commit => commit.gap), 'no gap is shown');
+});
+
+check('histories that share nothing are both shown whole', async () => {
+	const dir = folder();
+	const builder = new RepoBuilder().chain('T', 30).chain('O', 3).branch('main', 'T30').branch('work', 'O3');
+	builder.head = 'work';
+	builder.build(dir, { checkout: false });
+	const graph = await graphOf(dir);
+	assertConnected(graph);
+	equal(graph.commits.filter(commit => !commit.trunk).map(commit => commit.subject), ['O3', 'O2', 'O1'], 'own commits');
+	equal(graph.commits.filter(commit => commit.trunk && !commit.gap).length, 11, 'trunk tip and 10 below');
+});
+
+check('operations in progress are recognised', async () => {
+	const dir = folder();
+	const builder = new RepoBuilder().commit('T1', { files: { a: '1\n' } }).commit('T2', { parents: ['T1'], files: { a: '2\n' } })
+		.commit('F1', { parents: ['T1'], files: { b: '1\n' } }).commit('F2', { parents: ['F1'], files: { a: '3\n' } })
+		.branch('main', 'T2').branch('work', 'F2');
+	builder.head = 'work';
+	const hashes = builder.build(dir);
+	const fails = (...args: string[]) => { try { git(dir, ...args); } catch { return; } throw new Error(`git ${args[0]} should have stopped`); };
+	equal((await graphOf(dir)).operation, undefined, 'at rest');
+	fails('merge', 'main');
+	equal((await graphOf(dir)).operation, 'merge', 'merge');
+	git(dir, 'merge', '--abort');
+	fails('cherry-pick', 'main');
+	equal((await graphOf(dir)).operation, 'cherry-pick', 'cherry-pick');
+	git(dir, 'cherry-pick', '--abort');
+	fails('revert', hashes.get('T1')!);
+	equal((await graphOf(dir)).operation, 'revert', 'revert');
+	git(dir, 'revert', '--abort');
+	for (const backend of ['--merge', '--apply']) {
+		fails('rebase', backend, 'main');
+		const graph = await graphOf(dir);
+		equal([graph.operation, graph.rebasing, graph.head.branch], ['rebase', 'work', undefined], `rebase ${backend}`);
+		assert(names(graph).includes('work'), 'the branch being rebased must stay visible');
+		git(dir, 'rebase', '--abort');
+	}
+});
+
+check('no repo, or no commits, gives no graph', async () => {
+	const dir = folder();
+	new RepoBuilder().build(dir, { checkout: false });
+	equal(await maybeGraph(dir), undefined, 'an empty repo');
+	equal(await maybeGraph(root), undefined, 'a plain folder');
+});
+
+check('works from a subfolder and from a linked worktree', async () => {
+	const dir = folder();
+	feature(5, 3, 2).chain('X', 1, 'F1').branch('side', 'X1').build(dir);
+	const linked = join(root, 'linked');
+	git(dir, 'worktree', 'add', '-q', linked, 'side');
+	const graph = await graphOf(linked);
+	equal(graph.head.branch, 'side', 'selected');
+	assert(graph.locals.find(local => local.name === 'work')?.worktree, 'the main worktree has the other branch');
+	equal(graph.locals.find(local => local.name === 'side')?.worktree, undefined, 'its own branch is not greyed out');
+});
+
+check('3,000 unrelated branches do not slow it down', async () => {
+	const dir = folder();
+	const builder = feature(1500, 1400, 3).chain('U', 300, 'T1000');
+	const hashes = builder.build(dir, { checkout: false });
+	appendFileSync(join(dir, '.git', 'packed-refs'), Array.from({ length: 3000 }, (_, i) =>
+		`${hashes.get(`U${i % 300 + 1}`)} refs/remotes/origin/user/branch-${String(i).padStart(4, '0')}\n`).join(''));
+	const start = performance.now();
+	const graph = await graphOf(dir);
+	const time = performance.now() - start;
+	equal(names(graph), ['origin/main', 'work'], 'branches');
+	assert(time < 3000, `took ${Math.round(time)} ms`);
+	console.log(`        read in ${Math.round(time)} ms`);
+});
+
+await run(() => removeTemp(root));

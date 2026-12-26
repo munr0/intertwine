@@ -27,6 +27,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
   - someone branched off your work earlier
   - someone branched off your work later
   - you rebased onto someone's unmerged work: you see what you share, plus what they have added since
+- **Mid-rebase:** the branch being rebased stays shown, although HEAD is detached. Its commits are still yours, and they are what the rewritten ones slide from.
 - Branches only. No tags or stashes.
 
 ## 3. How a commit looks
@@ -47,7 +48,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
 - Children are always above their parents.
 - A line never passes through a commit it does not belong to. A merge line visibly ends at the commit that was merged, even when trunk has newer commits.
 - Lanes are reassigned only for branches that changed, so unrelated commits stay still.
-- Show 10 trunk commits below the oldest related merge-base (`intertwine.trunkContext`).
+- Show 10 trunk commits below the oldest trunk commit that a shown branch touches (`intertwine.trunkContext`), counted along trunk's first parents. That is the oldest related merge-base, or an older fork point if trunk was merged into a branch since: its line has to end somewhere.
 - Collapse long stretches of trunk that nothing shown touches into one expandable row. One commit on a branch 300 behind must not show 300 trunk rows.
 - If a limit cuts off history, say so in the graph. Never drop a connection silently.
 - Long branch names are shortened, and never push the commit subject out of view.

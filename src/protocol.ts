@@ -1,0 +1,57 @@
+// Types shared by the core, the extension and the webview.
+
+/** Where a commit is: on a local branch and a remote one, or only one of them. */
+export type Sync = 'both' | 'local' | 'remote';
+
+export interface Commit {
+	hash: string;
+	/** Every parent is in the same graph. Parents that a limit cut off are replaced by a gap. */
+	parents: string[];
+	author: string;
+	email: string;
+	/** Author date, in seconds since the epoch. */
+	date: number;
+	subject: string;
+	/** The full message, including the subject. */
+	message: string;
+	sync: Sync;
+	/** Reachable from trunk. */
+	trunk: boolean;
+	/** Set when this isn't a commit, but stands for history that a limit cut off. */
+	gap?: { count?: number };
+}
+
+export interface Branch {
+	/** Short name, such as `login` or `origin/login`. */
+	name: string;
+	hash: string;
+	remote: boolean;
+}
+
+export interface LocalBranch {
+	name: string;
+	/** Set when the branch is checked out in another worktree. */
+	worktree?: string;
+}
+
+export type Operation = 'rebase' | 'merge' | 'cherry-pick' | 'revert';
+
+export interface Graph {
+	/** The top folder of the worktree. */
+	root: string;
+	/** `branch` is missing when HEAD is detached. */
+	head: { hash: string; branch?: string };
+	trunk?: Branch;
+	/** The trunk setting, when it names a branch that doesn't exist. */
+	badTrunk?: string;
+	/** Every branch that is shown, including trunk and the selected one. */
+	branches: Branch[];
+	/** Children always come before their parents. */
+	commits: Commit[];
+	/** For the switcher, most recently committed first. */
+	locals: LocalBranch[];
+	/** Set while Git is part-way through something, which blocks switching. */
+	operation?: Operation;
+	/** The branch being rebased, while HEAD is detached. */
+	rebasing?: string;
+}

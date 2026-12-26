@@ -19,3 +19,13 @@ One line each: what was chosen, and why.
 - `verify` runs its parts in separate processes, side by side, to keep the whole run short. Windows are limited to 4 at once, so motion timing isn't starved.
 - Headless Chromium is kept in `.vscode-test/browsers`. The first `playwright install` used the shared folder, and its clean-up removed an old Firefox and WebKit that no installed Playwright used any more.
 - `@playwright/cli` is run through `npx` and isn't a dependency. Its skill is saved in `.claude/skills/playwright-cli`.
+
+## Core
+
+- Related branches come from `git for-each-ref --contains <bottom commits>`, not two processes per ref. A branch that has any of your own commits also has the oldest one below it, so the answer is the same. Checked against the plain rule on random repos; 3,000 branches read in about 0.3 s.
+- History that a limit cuts off becomes a `gap` entry in the commit list, and every missing parent points at one, so no line can stop without saying so.
+- Trunk context is counted from the oldest trunk commit that is touched, not strictly the merge-base. After merging trunk into a branch, the merge-base is newer than the fork point, and the fork line would have been cut off. Changed in SPEC section 4.
+- The branch being rebased stays shown during a rebase, because HEAD is detached then and your own commits would vanish until the end. Changed in SPEC section 2.
+- A trunk setting that matches no branch counts as "no trunk found" and is reported, instead of silently using another branch.
+- After a full rebase, your old `origin/` branch shares nothing with you except trunk, so section 2 hides it. Kept as written.
+- Logic checks compare 100 random repos with a direct reading of the definitions, and a fifth of them also with the plain Git queries. Windows starts only about 50 processes a second, so using the plain queries for all would take minutes.
