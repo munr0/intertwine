@@ -128,6 +128,18 @@ export const scenarios = {
 		return finish(builder, root);
 	},
 
+	/** Your branch was merged into trunk, and you went on with it. */
+	continued: root => {
+		const builder = trunk(8)
+			.chain('F', 5, 'T4', i => ({ message: `Import contacts, part ${i}` }))
+			.commit('M1', { parents: ['T8', 'F5'], message: "Merge branch 'contacts'" })
+			.commit('T9', { parents: ['M1'], message: 'Release notes' })
+			.chain('G', 2, 'F5', i => ({ message: `Export contacts, part ${i}` }))
+			.branch('origin/main', 'T9').branch('contacts', 'G2').branch('origin/contacts', 'G1');
+		builder.head = 'contacts';
+		return finish(builder, root);
+	},
+
 	/** Nothing of your own yet: trunk and the tip only. */
 	fresh: root => {
 		const builder = trunk(20).branch('origin/main', 'T20').branch('main', 'T20').branch('ideas', 'T14').branch('origin/lee/docs', 'T9');

@@ -16,7 +16,8 @@ const DASH = 2 * Math.PI * RADIUS / 4 - GAP;
 const faintest = () => document.body.classList.contains('vscode-high-contrast') ? 0.6 : 0.4;
 
 export interface Handlers {
-	activate(row: Row): void;
+	/** `stay` keeps the keyboard in the graph. */
+	activate(row: Row, stay?: boolean): void;
 	/** The pointer or the keyboard is on a row. */
 	point(row: Row, element: HTMLElement, how: 'pointer' | 'keyboard'): void;
 	/** It has left. Only what it opened itself should close. */
@@ -362,7 +363,7 @@ export class Scene {
 			const element = this.focus(next.id);
 			if (element) this.handlers.point(next, element, 'keyboard');
 		} else if (event.key === 'Enter' || event.key === ' ') {
-			this.handlers.activate(row);
+			this.handlers.activate(row, event.key === ' ');
 		} else if (row.fold && (event.key === 'ArrowRight' && !row.fold.open || event.key === 'ArrowLeft' && row.fold.open)) {
 			this.handlers.activate(row);
 		} else if (event.key === 'Escape') {
@@ -453,7 +454,7 @@ function branchLabel(name: string, remote = false): HTMLElement {
 
 function fill(element: HTMLElement, row: Row, graph: Graph, names: Branch[]): void {
 	const { commit, fold } = row;
-	const text = fold ? `${fold.count.toLocaleString()} commits on ${graph.trunk!.name}`
+	const text = fold ? `${fold.count.toLocaleString()} commits ${fold.merged ? 'already merged into' : 'on'} ${graph.trunk!.name}`
 		: commit!.gap?.count ? `${commit!.gap.count.toLocaleString()} more commits are not shown`
 			: commit!.gap ? 'Older history is not shown'
 				: commit!.subject || '(no message)';
@@ -470,9 +471,12 @@ function fill(element: HTMLElement, row: Row, graph: Graph, names: Branch[]): vo
 	if (fold) element.setAttribute('aria-expanded', String(fold.open));
 	const label = commit && !commit.gap ? [...labels, text, commit.author, syncText[commit.sync]].join(', ') : text;
 	element.setAttribute('aria-label', label);
+	// HEAD alone doesn't say where you are, so the first branch there is named too.
 	const [first, ...others] = labels;
+	const second = first === 'HEAD' && names.length ? others.shift() : undefined;
 	element.replaceChildren(
 		...first ? [branchLabel(first, names[0]?.remote && labels.length === names.length)] : [],
+		...second ? [branchLabel(second, names[0].remote)] : [],
 		...others.length ? [el('span', 'others', `+${others.length}`)] : [],
 		el('span', 'subject', text),
 		...commit?.author ? [el('span', 'author', commit.author)] : [],

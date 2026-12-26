@@ -9,7 +9,7 @@ import { Fetcher } from './fetcher.ts';
 import type { GitApi, Repository } from './git-api.ts';
 import { switchBranch } from './switch.ts';
 import { Triggers } from './triggers.ts';
-import type { GraphView } from './view.ts';
+import { GraphView } from './view.ts';
 
 interface Repo { git: Git; dirs: GitDirs; source: Repository }
 
@@ -160,6 +160,7 @@ export class Controller implements vscode.Disposable {
 			if (message.type === 'open') {
 				const commit = this.graph.commits.find(item => item.hash === message.hash);
 				if (commit) await openChanges(this.api, git, dirs.root, commit);
+				if (message.stay) await vscode.commands.executeCommand(`${GraphView.id}.focus`);
 			} else if (message.type === 'switch') {
 				this.asked = message.id;
 				// A newer pick replaces the ones still waiting.

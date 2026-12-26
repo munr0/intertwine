@@ -43,6 +43,22 @@ check('the arrow keys and Enter work as soon as the view has focus', async () =>
 	await page.locator('.tab', { hasText: 'Remember me checkbox' }).waitFor();
 });
 
+check('Space opens a commit and leaves the keyboard in the graph', async () => {
+	const inGraph = () => graph.evaluate(() => document.hasFocus() && !!document.activeElement?.closest('.row'));
+	await until('keyboard focus in the graph', async () => {
+		await window.command('Intertwine: Focus on Graph View');
+		await new Promise(resolve => setTimeout(resolve, 500));
+		return inGraph();
+	});
+	await page.keyboard.press('Home');
+	await page.keyboard.press(' ');
+	await page.locator('.tab', { hasText: 'Show sign-in errors' }).waitFor();
+	await until('the keyboard to be back in the graph', inGraph);
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press(' ');
+	await page.locator('.tab', { hasText: 'Remember me checkbox' }).waitFor();
+});
+
 check('hovering shows the details in a real window', async () => {
 	// Opening a commit moves focus to the editor, a moment later. That hides the details, as it should.
 	await page.locator('.tab').first().click();

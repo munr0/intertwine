@@ -37,6 +37,16 @@ check('opening the graph fetches, and leaves FETCH_HEAD alone', async () => {
 	equal(await stale(opened), '', 'stale indicator');
 });
 
+check('opening the graph again fetches again', async () => {
+	const { window } = opened;
+	await window.command('View: Toggle Panel Visibility');
+	await until('the panel to close', async () => !await window.page.locator('.part.panel').isVisible());
+	pushFromTeammate(opened.remote!, 'login', 'Pushed while closed');
+	await new Promise(resolve => setTimeout(resolve, 5000));
+	opened.graph = await showGraph(window);
+	await until('the push', async () => (await subjects(opened.graph)).includes('Pushed while closed'), 5000);
+});
+
 check('it fetches again on a timer, and forgets branches that were deleted', async () => {
 	pushFromTeammate(timed.remote!, 'login', 'Pushed later');
 	git(timed.remote!, 'update-ref', '-d', 'refs/heads/sam/login-tests');

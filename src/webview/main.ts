@@ -25,13 +25,13 @@ let graph: Graph | undefined;
 
 const details = new Details(byId('details'), byId('scroll'));
 const scene = new Scene(byId('scroll'), {
-	activate(row) {
+	activate(row, stay = false) {
 		details.hide();
 		if (row.fold) {
 			if (!open.delete(row.id)) open.add(row.id);
 			draw();
 		} else if (row.commit && !row.commit.gap) {
-			vscode.postMessage({ type: 'open', hash: row.commit.hash });
+			vscode.postMessage({ type: 'open', hash: row.commit.hash, stay });
 		}
 	},
 	point: (row, element, how) => row.commit && !row.commit.gap ? details.show(row.commit, graph!, element, how) : details.hide(),
@@ -84,15 +84,20 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 		switcher.update(graph, data.type === 'graph' ? data.answered : 0);
 		showStale(data.type === 'graph' ? data.stale : undefined);
 		byId('repo').textContent = data.type === 'graph' && data.repo || '';
-		byId('note').textContent = graph.operation ? `Finish or abort the ${graph.operation} to switch branches.` : graph.trunk ? '' : noTrunk(graph);
+		const [note, more] = graph.operation ? [`${graph.operation[0].toUpperCase()}${graph.operation.slice(1)} in progress`, 'Finish or abort it to switch branches.']
+			: graph.trunk ? ['', ''] : noTrunk(graph);
+		byId('note').textContent = note;
+		byId('note').title = note && `${note}\n${more}`;
 	}
 	draw(data.type === 'graph' ? data.moves : []);
 });
 
-function noTrunk({ badTrunk }: Graph): string {
-	return badTrunk
-		? `No branch is called “${badTrunk}”, so only your branch is shown. Check the setting intertwine.trunk.`
-		: 'No main branch found, so only your branch is shown. Name it in the setting intertwine.trunk.';
+/** Short enough for one line beside the dropdown, with the rest in the tooltip. */
+function noTrunk({ badTrunk }: Graph): [note: string, more: string] {
+	return [
+		badTrunk ? `No “${badTrunk}”: check intertwine.trunk` : 'No trunk: set intertwine.trunk',
+		'Only your own branch is shown, because the setting intertwine.trunk names no branch to compare it with.',
+	];
 }
 
 new ResizeObserver(() => vscode.postMessage({ type: 'size', share: window.innerHeight / window.outerHeight })).observe(document.documentElement);

@@ -1,12 +1,14 @@
 // Section 4, and how rows look and behave, on the real page in a headless browser.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { assert, check, equal, run } from '../check.ts';
 import { GraphPage, graphOf, openBrowser } from '../page.ts';
 import { graphOfHistory, random, randomHistory } from '../random.ts';
 import { removeTemp } from '../repo.ts';
 import { checkPicture } from '../rules.ts';
 import { buildScenario, scenarios, type Scenario, type ScenarioName } from '../scenarios.ts';
-import { until } from '../vscode.ts';
+import { project, until } from '../vscode.ts';
 
 const browser = await openBrowser();
 const built = new Map<ScenarioName, Scenario>();
@@ -16,6 +18,12 @@ async function load(name: ScenarioName, options?: Parameters<typeof graphOf>[1])
 	built.set(name, scenario);
 	return { graph: (await graphOf(scenario.dir, options))!, hash: (commit: string) => scenario.commits.get(commit)! };
 }
+
+check('every colour comes from the theme', () => {
+	const css = readFileSync(join(project, 'src', 'webview', 'style.css'), 'utf8').replace(/\/\*.*?\*\//gs, '');
+	const own = css.split('\n').filter(line => /:[^;]*(#[\da-f]{3,8}\b|\b(rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(|\b(white|black|gr[ae]y|red|green|blue|orange|yellow|purple)\b)/i.test(line.replace(/var\(--[\w-]+/g, '')));
+	equal(own, [], 'colours of its own');
+});
 
 const seeds = Number(process.env.SEEDS ?? 120);
 const firstSeed = Number(process.env.SEED ?? 1);
@@ -180,7 +188,7 @@ check('hovering shows the details, and they never stay behind', async () => {
 	await card.waitFor({ state: 'hidden' });
 	await page.waitForTimeout(500);
 	assert(await card.isHidden(), 'the details came back after a click');
-	equal((await rest.graphPage.posted()).at(-1), { type: 'open', hash: hash('F3') }, 'clicking opens the commit');
+	equal((await rest.graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: false }, 'clicking opens the commit');
 
 	const hides: Record<string, () => Promise<unknown>> = {
 		'leaving the row': () => page.mouse.move(400, 595),
@@ -245,7 +253,7 @@ check('a very long message can be read to its end, and never blocks the rows bel
 	await page.mouse.move(...await middle('F2'), { steps: 4 });
 	await page.mouse.down();
 	await page.mouse.up();
-	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F2') }, 'a click below the card');
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F2'), stay: false }, 'a click below the card');
 	assert(await card.isHidden(), 'the details stayed after a click');
 
 	await page.keyboard.press('Home');
@@ -308,7 +316,9 @@ check('everything works from the keyboard', async () => {
 	await page.keyboard.press('Escape');
 	assert(await page.locator('#details').isHidden(), 'Escape hides them');
 	await page.keyboard.press('Enter');
-	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3') }, 'Enter opens the commit');
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: false }, 'Enter opens the commit');
+	await page.keyboard.press(' ');
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: true }, 'Space opens it too, and stays');
 	await page.keyboard.press('End');
 	assert((await focused())?.startsWith('gap:'), 'End goes to the last row');
 	assert(await page.evaluate(() => { const box = document.activeElement!.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }), 'the focused row must be in view');
@@ -364,8 +374,36 @@ check('the dropdown lists branches in order, and the arrow keys only browse', as
 	for (const operation of ['rebase', 'merge', 'cherry-pick', 'revert'] as const) {
 		await graphPage.show({ ...graph, operation });
 		assert(await select.isDisabled(), `the dropdown must be off during a ${operation}`);
-		assert((await page.locator('#note').innerText()).includes(operation), 'and say why');
+		assert((await page.locator('#note').innerText()).toLowerCase().includes(operation), 'and say why');
 	}
+	await page.close();
+});
+
+check('a note above the list never moves it', async () => {
+	const { graph } = await load('team');
+	for (const width of [300, 395, 760]) {
+		const page = await GraphPage.open(browser, { width });
+		await page.show(graph);
+		const top = () => page.page.locator('#scroll').evaluate(list => list.getBoundingClientRect().top);
+		const before = await top();
+		for (const operation of ['rebase', 'cherry-pick'] as const) {
+			await page.show({ ...graph, operation });
+			equal(await top(), before, `the top of the list at ${width} px, during a ${operation}`);
+			assert(await page.page.locator('#note').evaluate(note => note.scrollWidth <= note.clientWidth), `the note is cut off at ${width} px`);
+		}
+		await page.close();
+	}
+});
+
+check('commits of yours that are merged already are not called trunk, and a detached HEAD says where it is', async () => {
+	const { graph } = await load('continued');
+	const page = await GraphPage.open(browser);
+	await page.show(graph);
+	equal(await page.page.locator('.row.fold').allInnerTexts(), ['4 commits already merged into origin/main', '4 commits on origin/main'], 'folds');
+	const team = await load('team');
+	const { branch: _, ...head } = team.graph.head;
+	await page.show({ ...team.graph, head });
+	equal(await page.page.locator('.row.head .branch').allTextContents(), ['HEAD', 'login'], 'labels at a detached HEAD');
 	await page.close();
 });
 
@@ -378,6 +416,7 @@ check('odd text is shown as it is', async () => {
 	assert(subjects.includes('(no message)'), 'an empty message needs a stand-in');
 	equal(await page.page.locator('.author').evaluateAll(authors => authors.map(author => author.getAttribute('data-initials'))), ['AP', 'ZÅ', 'AP', 'AP'], 'initials');
 	assert((await page.page.locator('#note').innerText()).includes('intertwine.trunk'), 'the note must name the setting');
+	assert(await page.page.locator('#note').evaluate(note => note.scrollWidth <= note.clientWidth), 'the note must fit');
 	await page.show({ ...graph, badTrunk: 'nope' });
 	const note = await page.page.locator('#note').innerText();
 	assert(note.includes('nope') && note.includes('intertwine.trunk'), 'the note must name the missing branch and the setting');

@@ -3,8 +3,8 @@ import { quietFetch } from '../core/fetch.ts';
 import type { Git } from '../core/git.ts';
 import type { Stale } from '../protocol.ts';
 
-/** Opening the graph again sooner than this doesn't fetch again. */
-const RECENT = 60_000;
+/** Milliseconds. Opening the graph again fetches again, but not when views are only being moved about. */
+const RECENT = 5000;
 const TIMEOUT = 120_000;
 
 interface Record { tried: number; fetched?: number; stale?: Stale }

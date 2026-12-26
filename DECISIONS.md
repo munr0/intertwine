@@ -124,3 +124,12 @@ Round 1 found two serious problems, both in the details card, and six smaller on
 - **Remote-only commits were too dim in high contrast**, so they are stronger there.
 - **Initials could be an emoji.** Only letters count now.
 - The critic's window ignored `drive size`. The size only holds while something is connected, so `drive` sets it again with every command.
+
+Round 2 found one serious problem and five smaller ones, and no case where the graph, once settled, was false. All six are fixed.
+
+- **Keyboard details vanished on scrolling** when a row slid out from under a resting pointer. Pointer leaving no longer closes details that the keyboard opened.
+- **Reopening the graph didn't fetch** if it had fetched in the last few minutes. It does now, unless a fetch ended in the last 5 seconds.
+- **A long note wrapped and moved the whole list.** Notes are short now, and stay on one line.
+- **Your own merged commits were folded as "on origin/main"**, as if someone else had made them, and in the same fold as trunk's. They get their own fold, "already merged into origin/main". Changed in SPEC section 4.
+- **A detached HEAD hid the name of the branch it sits on** behind "+1". Both show now.
+- **Enter always moved to the diff**, so reading several commits by keyboard meant going back each time. Space opens one and stays. Changed in SPEC section 7.

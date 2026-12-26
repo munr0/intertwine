@@ -103,7 +103,7 @@ check('a rebase that stops: the dropdown is off, the graph stays live, and your 
 		git(dir, 'branch', '-f', 'main2', 'blue');
 		await window.type(start);
 		await until(`the dropdown to be off during a ${operation}`, () => select.isDisabled());
-		assert((await graph.locator('#note').innerText()).includes(operation), `the note must name the ${operation}`);
+		assert((await graph.locator('#note').innerText()).toLowerCase().includes(operation), `the note must name the ${operation}`);
 		await window.type(`git ${operation} --abort`);
 		await until('the dropdown to be on again', () => select.isEnabled());
 	}

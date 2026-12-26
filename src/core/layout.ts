@@ -8,8 +8,8 @@ export interface Row {
 	/** Missing for the header of an open fold, which has no dot: the lines just pass by. */
 	lane?: number;
 	commit?: Commit;
-	/** Set on the row that stands for, or heads, a stretch of trunk. */
-	fold?: { count: number; open: boolean };
+	/** Set on the row that stands for, or heads, a stretch of trunk. `merged` when none of it is on trunk's own line. */
+	fold?: { count: number; open: boolean; merged: boolean };
 	/** The open fold that it is part of. */
 	inside?: string;
 	/** Whose line it is on: `TRUNK`, `SELECTED`, a branch name, or a hash for a merged line with no name. */
@@ -155,26 +155,30 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 	};
 	for (let i = 0; i < graph.commits.length; i++) {
 		const run: Commit[] = [];
-		while (i < graph.commits.length && foldable(graph.commits[i])) run.push(graph.commits[i++]);
+		// Trunk's own commits and ones that were merged into it don't share a fold: they are on different lines.
+		const own = (commit: Commit) => spine.has(commit.hash);
+		while (i < graph.commits.length && foldable(graph.commits[i]) && (!run.length || own(run[0]) === own(graph.commits[i]))) run.push(graph.commits[i++]);
 		if (run.length >= MIN_FOLD) {
 			// Named after its oldest commit, so it stays the same fold as trunk grows.
 			const id = `fold:${run.at(-1)!.hash}`;
 			const count = run.reduce((sum, commit) => sum + (commit.gap?.count ?? 1), 0);
-			rows.push({ id, fold: { count, open: open.has(id) }, line: '' });
+			const merged = !own(run[0]);
+			rows.push({ id, fold: { count, open: open.has(id), merged }, line: '' });
 			if (open.has(id)) {
 				for (const commit of run) show(commit, id);
 			} else {
 				for (const commit of run) inFold.set(commit.hash, id);
-				// It sits on trunk's own line if any of it does, else on the selected branch's.
-				const onTrunk = run.findLast(commit => spine.has(commit.hash));
-				const along = onTrunk ?? run.findLast(commit => selected.has(commit.hash)) ?? run.at(-1)!;
+				// Merged commits can be from several branches. The fold follows yours, if it is one of them.
+				const along = run.findLast(commit => selected.has(commit.hash)) ?? run.at(-1)!;
 				nodes.push({ id, parents: run.flatMap(commit => commit.parents), first: along.parents[0] });
-				if (onTrunk) spine.set(id, spine.get(onTrunk.hash)!);
+				if (!merged) spine.set(id, spine.get(along.hash)!);
 			}
 		} else {
 			for (const commit of run) show(commit);
 		}
-		if (i < graph.commits.length) show(graph.commits[i]);
+		if (i < graph.commits.length && !foldable(graph.commits[i])) show(graph.commits[i]);
+		// The next run starts here, so look at it again.
+		else i--;
 	}
 	const placeOf = (hash: string) => inFold.get(hash) ?? hash;
 	for (const node of nodes) {

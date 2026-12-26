@@ -90,7 +90,7 @@ export type FromWebview =
 	| { type: 'terminal'; move: boolean }
 	/** How much of the window's height the graph has, from 0 to 1. */
 	| { type: 'size'; share: number }
-	/** Open the changes of a commit. */
-	| { type: 'open'; hash: string }
+	/** Open the changes of a commit. `stay` keeps the focus in the graph. */
+	| { type: 'open'; hash: string; stay: boolean }
 	/** Check out a local branch. Always answered with a graph, whether it worked or not. */
 	| { type: 'switch'; branch: string; id: number };

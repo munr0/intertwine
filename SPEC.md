@@ -50,7 +50,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
 - A line never passes through a commit it does not belong to. A merge line visibly ends at the commit that was merged, even when trunk has newer commits.
 - Lanes are reassigned only for branches that changed, so unrelated commits stay still.
 - Show 10 trunk commits below the oldest trunk commit that a shown branch touches (`intertwine.trunkContext`), counted along trunk's first parents. That is the oldest related merge-base, or an older fork point if trunk was merged into a branch since: its line has to end somewhere.
-- Collapse long stretches of trunk that nothing shown touches into one expandable row. One commit on a branch 300 behind must not show 300 trunk rows.
+- Collapse long stretches of trunk that nothing shown touches into one expandable row. Do the same for your own commits that are merged into trunk already, and say that they are. One commit on a branch 300 behind must not show 300 trunk rows.
 - If a limit cuts off history, say so in the graph. Never drop a connection silently.
 - Long branch names are shortened, and never push the commit subject out of view.
 
@@ -74,7 +74,7 @@ A dropdown at the top left of the graph lists local branches, most recently comm
 
 ## 7. Interaction
 
-- Clicking a commit opens its changes in VS Code's built-in multi-file diff.
+- Clicking a commit opens its changes in VS Code's built-in multi-file diff. As in VS Code's own lists, Enter does too, and Space does so without leaving the graph.
 - Hovering shows hash, author, date and full message. The details go away after a click and never get stuck over other rows.
 - Everything works from the keyboard.
 
