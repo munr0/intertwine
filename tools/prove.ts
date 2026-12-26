@@ -3,7 +3,7 @@
 // Pass some words to try only the bugs whose names contain them.
 
 import { spawn } from 'node:child_process';
-import { cpSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeTemp, tempDir } from './repo.ts';
 import { project } from './vscode.ts';
@@ -74,8 +74,6 @@ async function plant(bug: Bug): Promise<string | undefined> {
 		}
 		return undefined;
 	} finally {
-		// The links first, so that nothing behind them can be touched.
-		for (const name of ['node_modules', '.vscode-test']) unlinkSync(join(copy, name));
 		removeTemp(copy);
 	}
 }

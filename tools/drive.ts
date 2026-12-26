@@ -3,9 +3,9 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { removeTemp } from './repo.ts';
+import { keepTemp, pushFromTeammate, removeTemp } from './repo.ts';
 import { buildScenario, scenarios, type Scenario, type ScenarioName } from './scenarios.ts';
-import { project, start, stop, Window, type Session } from './vscode.ts';
+import { letGo, project, start, stop, sweep, Window, type Session } from './vscode.ts';
 
 interface State { session: Session; scenario?: Omit<Scenario, 'commits'>; open: string }
 
@@ -21,6 +21,8 @@ const usage = `npm run drive -- <command>
   click <selector>        click in the workbench; add --graph to click inside the graph
   hover <selector>        same, for hovering
   select <branch>         pick a branch in the graph's dropdown
+  leave                   move the pointer out of the graph
+  teammate <branch> <message>  add a commit to a branch of the remote, as if someone had pushed it
   text                    print the graph's text
   eval <expression>       evaluate JavaScript in the graph
   shot <file.png>         take a screenshot of the window
@@ -51,10 +53,13 @@ const target = async (window: Window) => (inGraph ? await window.graph() : windo
 const verbs: Record<string, () => Promise<void> | void> = {
 	async start() {
 		if (existsSync(stateFile)) throw new Error('A window is already open. Run: npm run drive -- stop');
+		sweep();
+		keepTemp();
 		const [what = 'team', settings = '{}'] = args;
 		const scenario = what in scenarios ? buildScenario(what as ScenarioName) : undefined;
 		const open = scenario?.dir ?? resolve(what);
 		const session = await start({ open, settings: JSON.parse(settings) as Record<string, unknown> });
+		letGo(session);
 		mkdirSync(join(project, '.tmp'), { recursive: true });
 		writeFileSync(stateFile, JSON.stringify({ session, scenario, open }));
 		await withWindow(window => window.page.title());
@@ -66,6 +71,13 @@ const verbs: Record<string, () => Promise<void> | void> = {
 	click: () => withWindow(async window => (await target(window)).click()),
 	hover: () => withWindow(async window => (await target(window)).hover()),
 	select: () => withWindow(async window => { await (await window.graph()).locator('select').selectOption(args[0]); }),
+	leave: () => withWindow(window => window.leaveGraph()),
+	teammate() {
+		const remote = read().scenario?.remote;
+		if (!remote) throw new Error('This repo has no remote');
+		const [branch, ...message] = args;
+		console.log(pushFromTeammate(remote, branch, message.join(' ')));
+	},
 	text: () => withWindow(async window => (await window.graph()).locator('body').innerText()),
 	eval: () => withWindow(async window => (await window.graph()).evaluate(args.join(' '))),
 	shot: () => withWindow(window => window.screenshot(resolve(args[0]))),

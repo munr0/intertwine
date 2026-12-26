@@ -5,12 +5,12 @@
 import './browsers.ts';
 import { downloadAndUnzipVSCode } from '@vscode/test-electron';
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Browser, type Frame, type Page } from 'playwright';
-import { gitEnv, removeTemp, tempDir } from './repo.ts';
+import { abandonedTemp, alive, gitEnv, removeTemp, tempDir } from './repo.ts';
 
 export const PINNED = '1.151.1';
 /** The oldest version that `engines` in package.json allows. */
@@ -72,15 +72,6 @@ async function freePort(): Promise<number> {
 	return port;
 }
 
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
 /** Polls until `check` returns something truthy. */
 export async function until<T>(what: string, check: () => Promise<T> | T, timeout = 15_000): Promise<NonNullable<T>> {
 	const end = Date.now() + timeout;
@@ -133,6 +124,8 @@ export async function start(options: LaunchOptions): Promise<Session> {
 	closeSync(log);
 	child.unref();
 	const session = { pid: child.pid!, port, profile };
+	writeFileSync(join(profile, 'pid'), String(session.pid));
+	open.add(session);
 	try {
 		await until('VS Code to answer on its debugging port', async () => {
 			if (!alive(session.pid)) throw new Error('VS Code exited early');
@@ -143,6 +136,35 @@ export async function start(options: LaunchOptions): Promise<Session> {
 		throw error;
 	}
 	return session;
+}
+
+/** Windows that this process started, to close when it ends, however it ends. `drive` lets go of its own. */
+const open = new Set<Session>();
+process.on('exit', () => open.forEach(stop));
+
+export function letGo(session: Session): void {
+	open.delete(session);
+}
+
+/** Closes windows, and deletes folders, left behind by checks that were killed. */
+export function sweep(): void {
+	for (const folder of abandonedTemp()) {
+		const file = join(folder, 'pid');
+		if (existsSync(file)) {
+			const pid = Number(readFileSync(file, 'utf8'));
+			// The number may belong to another program by now, so make sure it is the window of this very folder.
+			if (alive(pid) && commandLine(pid).includes(folder)) stop({ pid, port: 0, profile: folder });
+		}
+		removeTemp(folder);
+	}
+}
+
+function commandLine(pid: number): string {
+	if (process.platform === 'linux') return readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+	const [program, args] = process.platform === 'win32'
+		? ['powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]] as const
+		: ['ps', ['-o', 'command=', '-p', String(pid)]] as const;
+	return spawnSync(program, args, { encoding: 'utf8' }).stdout;
 }
 
 export function stop({ pid }: Session): void {
@@ -299,6 +321,7 @@ export class Window {
 		await this.browser.close().catch(() => undefined);
 		stop(this.session);
 		await until('VS Code to exit', () => !alive(this.session.pid));
+		open.delete(this.session);
 		removeTemp(this.session.profile);
 	}
 }

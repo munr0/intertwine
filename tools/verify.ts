@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { availableParallelism, freemem } from 'node:os';
 import { join } from 'node:path';
 import { installBrowser } from './browsers.ts';
-import { project } from './vscode.ts';
+import { project, sweep } from './vscode.ts';
 
 interface Part { name: string; command: string[]; kind?: 'window' | 'timed' }
 
@@ -41,6 +41,7 @@ async function runAll(parts: Part[], limit: number): Promise<string[]> {
 
 const start = performance.now();
 installBrowser();
+sweep();
 const only = process.argv.slice(2);
 const parts = readdirSync(join(project, 'tools', 'checks')).sort().map((file): Part => ({
 	name: file.replace('.ts', ''),

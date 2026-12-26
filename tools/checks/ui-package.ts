@@ -2,7 +2,7 @@
 
 import { resolveCliArgsFromVSCodeExecutablePath } from '@vscode/test-electron';
 import { spawnSync } from 'node:child_process';
-import { cpSync, readdirSync, symlinkSync, unlinkSync } from 'node:fs';
+import { cpSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, equal } from '../check.ts';
 import { removeTemp, tempDir } from '../repo.ts';
@@ -53,7 +53,4 @@ check('it installs in a clean profile, and the graph works', async () => {
 	await until('focus mode', () => window.page.evaluate(() => !document.querySelector('.part.editor')!.getBoundingClientRect().height));
 });
 
-await runUi(() => {
-	unlinkSync(join(copy, 'node_modules'));
-	removeTemp(copy);
-});
+await runUi(() => removeTemp(copy));

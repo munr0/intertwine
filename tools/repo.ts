@@ -2,22 +2,50 @@
 // because on Windows a process per commit would make random testing too slow.
 
 import { execFile, execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const tempRoot = join(realpathSync.native(tmpdir()), 'intertwine');
 
+let owner = String(process.pid);
+
+/** For `drive`, whose folders and window have to outlive the command that made them. */
+export function keepTemp(): void {
+	owner = 'keep';
+}
+
+/** The name says which process it belongs to, so that it can be cleaned up if that process is killed. */
 export function tempDir(prefix: string): string {
 	mkdirSync(tempRoot, { recursive: true });
-	return mkdtempSync(join(tempRoot, `${prefix}-`));
+	return mkdtempSync(join(tempRoot, `${prefix}-${owner}-`));
+}
+
+/** Folders from processes that are gone. */
+export function abandonedTemp(): string[] {
+	if (!existsSync(tempRoot)) return [];
+	return readdirSync(tempRoot).filter(name => {
+		const pid = /-(\d+)-[^-]+$/.exec(name)?.[1];
+		return pid && !alive(Number(pid));
+	}).map(name => join(tempRoot, name));
+}
+
+export function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /** Deletes a folder made by `tempDir`. Refuses anything else. */
 export function removeTemp(dir: string): void {
 	if (!dir.startsWith(tempRoot)) throw new Error(`Not a temp folder: ${dir}`);
 	try {
+		// Links go first, so that nothing behind them can be touched.
+		for (const entry of readdirSync(dir, { withFileTypes: true })) if (entry.isSymbolicLink()) unlinkSync(join(dir, entry.name));
 		rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 	} catch {
 		// Windows can hold a handle for a moment after a process exits. It is only temp space.
