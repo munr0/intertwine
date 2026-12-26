@@ -93,6 +93,17 @@ check('a remote branch with the same name but no shared work is hidden', async (
 	equal(names(await graphOf(dir)), ['origin/main', 'work'], 'branches');
 });
 
+check('tags and stashes are never shown', async () => {
+	const dir = folder();
+	// Both sit on top of your own work, so they would count as related if they were branches.
+	const hashes = feature(5, 3).chain('X', 1, 'F1').build(dir, { checkout: false });
+	git(dir, 'tag', 'v1', hashes.get('X1')!);
+	git(dir, 'update-ref', 'refs/stash', hashes.get('X1')!);
+	const graph = await graphOf(dir);
+	equal(names(graph), ['origin/main', 'work'], 'branches');
+	assert(!graph.commits.some(commit => commit.hash === hashes.get('X1')), 'the commit they point at is shown');
+});
+
 check('limits say what they left out and never drop a connection', async () => {
 	const dir = folder();
 	feature(3000, 800, 3).build(dir, { checkout: false });
