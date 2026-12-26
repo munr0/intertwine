@@ -95,6 +95,7 @@ check('the keybinding opens focus mode and brings back exactly what was there', 
 });
 
 check('focus mode outlives a reload of the window', async () => {
+	await openFile();
 	const before = { sideBar: false, auxiliaryBar: true };
 	for (const [part, visible] of Object.entries(before)) await set(part as keyof typeof before, visible);
 	await showGraph(window);
@@ -102,6 +103,7 @@ check('focus mode outlives a reload of the window', async () => {
 	await page.keyboard.press('Control+Alt+G');
 	await shows('focus mode', inFocus);
 	await graphHasFocus();
+	await settled();
 	await page.evaluate(() => { document.body.dataset.old = 'yes'; });
 	await window.command('Developer: Reload Window');
 	await until('the new window', () => page.evaluate(() => !document.body.dataset.old).catch(() => false));

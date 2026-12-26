@@ -58,6 +58,7 @@ export class FocusMode implements vscode.Disposable {
 	private closed?: Closed;
 	/** The latest from the graph. */
 	private size = { width: 0, height: 0, share: 0 };
+	private resized = 0;
 	private focused = false;
 	private focusChanged = 0;
 	private busy: Promise<unknown> = Promise.resolve();
@@ -108,17 +109,19 @@ export class FocusMode implements vscode.Disposable {
 		const sideBar = await this.close('workbench.action.closeSidebar', around.sideBar);
 		const auxiliaryBar = await this.close('workbench.action.closeAuxiliaryBar', around.auxiliaryBar);
 		await run(`${GraphView.id}.focus`);
-		const already = maximized || !await this.maximize(around.maximized !== undefined);
+		// Stored before the panel grows, in case the window closes or reloads right after.
 		await this.remember({
 			sideBar: sideBar || !!closed?.sideBar,
 			auxiliaryBar: auxiliaryBar || !!closed?.auxiliaryBar,
 			panel: closed ? closed.panel : !panel,
-			maximized: closed ? closed.maximized : already,
+			maximized: closed ? closed.maximized : maximized,
 			// VS Code doesn't say which tab of the panel was open, but it is nearly always this one.
 			terminal: closed ? closed.terminal : panel && !visible && !!vscode.window.activeTerminal,
 			typing: closed ? closed.typing : around.typing,
-			tallest: this.size.share,
+			tallest: 0,
 		});
+		if (!maximized && !await this.maximize(around.maximized !== undefined) && !closed) this.closed!.maximized = true;
+		await this.remember({ ...this.closed!, tallest: this.size.share });
 		if (panel && visible) return;
 		// In older versions, the Terminal takes the focus a moment later if it comes into view with the panel, or has just left it.
 		await new Promise(resolve => setTimeout(resolve, 250));
@@ -127,12 +130,12 @@ export class FocusMode implements vscode.Disposable {
 
 	/** `now` says whether the keyboard is in the Terminal, if that is known. */
 	private async leave(now: boolean | undefined): Promise<void> {
-		const { sideBar, auxiliaryBar, panel, maximized, terminal, typing } = this.closed!;
+		const { sideBar, auxiliaryBar, panel, maximized, terminal, typing, tallest } = this.closed!;
 		// A click on a button moves the focus just before this, so what counts is where it was before the click.
 		const clicked = now === undefined && Date.now() - this.focusChanged < 400;
 		const inGraph = now === undefined ? this.focused !== clicked : !now;
 		await this.remember(undefined);
-		if (!maximized) await this.unmaximize();
+		if (!maximized) await this.unmaximize(tallest);
 		if (auxiliaryBar) await this.open('workbench.action.toggleAuxiliaryBar');
 		if (sideBar) await this.open('workbench.action.toggleSidebarVisibility');
 		if (panel) {
@@ -167,20 +170,26 @@ export class FocusMode implements vscode.Disposable {
 	}
 
 	/** In older versions, just opening the command palette can do this already, and then the toggle does the opposite. */
-	private async unmaximize(): Promise<void> {
-		const { height } = this.size;
+	private async unmaximize(tallest: number): Promise<void> {
+		const tall = () => this.size.share > tallest * 0.85;
 		await run('workbench.action.toggleMaximizedPanel');
-		await until(() => Math.abs(this.size.height - height) > 2, 500);
-		if (this.size.height > height) await run('workbench.action.toggleMaximizedPanel');
+		await until(() => !tall(), 500);
+		// That may have been from before the toggle, with another change still on its way.
+		await this.settled();
+		if (tall()) await run('workbench.action.toggleMaximizedPanel');
+	}
+
+	private settled(): Promise<boolean> {
+		return until(() => Date.now() - this.resized > 100, 500);
 	}
 
 	/** Maximizes the panel, and says whether it wasn't before. If it was, the toggle makes it smaller. */
 	private async maximize(sure: boolean): Promise<boolean> {
 		const { height } = this.size;
 		await run('workbench.action.toggleMaximizedPanel');
-		if (sure) return true;
 		await until(() => Math.abs(this.size.height - height) > 2, 500);
-		if (this.size.height >= height) return true;
+		await this.settled();
+		if (sure || this.size.height >= height) return true;
 		await run('workbench.action.toggleMaximizedPanel');
 		return false;
 	}
@@ -193,6 +202,7 @@ export class FocusMode implements vscode.Disposable {
 	private async hear(message: FromWebview): Promise<void> {
 		if (message.type === 'size') {
 			this.size = message;
+			this.resized = Date.now();
 			if (this.closed && message.share > this.closed.tallest) await this.remember({ ...this.closed, tallest: message.share });
 		} else if (message.type === 'focus') {
 			this.focused = message.here;
