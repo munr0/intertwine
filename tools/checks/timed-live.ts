@@ -23,7 +23,7 @@ async function delay({ window, graph, root }: Ui, command: string, shown: string
 	return at - Number(await until('the command to finish', () => readFileSync(file, 'utf8').trim()));
 }
 
-const row = (subject: string) => `[...document.querySelectorAll('.row')].find(row => row.querySelector('.subject').textContent === ${JSON.stringify(subject)})`;
+const row = (subject: string) => `[...document.querySelectorAll('.row:not(.leaving)')].find(row => row.querySelector('.subject').textContent === ${JSON.stringify(subject)})`;
 
 check('the graph follows every Git command within a second', async () => {
 	const { dir, remote, commits } = team;

@@ -4,10 +4,16 @@ import { select, type Selection } from 'd3-selection';
 import { edgePath, ROW, SELECTED, TRUNK, type Edge, type Layout, type Row } from '../core/layout.ts';
 import type { Branch, Commit, Graph } from '../protocol.ts';
 import { byId, el } from './dom.ts';
+import { Clock, Moving } from './motion.ts';
 
 const LANE = 16;
 const PAD = 14;
 const RADIUS = 4.5;
+/** Four dashes and gaps go around a dot. */
+const GAP = 2.8;
+const DASH = 2 * Math.PI * RADIUS / 4 - GAP;
+/** How visible a commit that is only on a remote is. */
+const FAINT = 0.4;
 
 export interface Handlers {
 	activate(row: Row): void;
@@ -16,27 +22,59 @@ export interface Handlers {
 	leave(): void;
 }
 
-interface Item { row: Row; x: number; y: number }
-interface Line { edge: Edge; from: Item; to: Item; lane: number; sync: string }
+/** One row and its dot, for as long as it is on screen. */
+interface Item {
+	key: string;
+	row: Row;
+	/** Position, and three amounts from 0 to 1: visible, solid (not dashed) and faint. */
+	at: Moving<{ x: number; y: number; shown: number; solid: number; faint: number }>;
+	leaving: boolean;
+}
+
+/** One line, from a commit to a parent. */
+interface Line {
+	key: string;
+	edge: Edge;
+	from: Item;
+	to: Item;
+	/** `dx` and `dy` say how far its lower end still is from the parent, after a commit got a new one. */
+	at: Moving<{ lane: number; dx: number; dy: number; shown: number; solid: number; faint: number }>;
+	leaving: boolean;
+}
+
+const looks = {
+	both: { solid: 1, faint: 0 },
+	local: { solid: 0, faint: 0 },
+	remote: { solid: 1, faint: 1 },
+};
+const lookOf = (row: Row) => looks[row.commit?.sync ?? 'both'];
 
 const colours = ['purple', 'orange', 'green', 'red', 'yellow'];
 
 export class Scene {
 	private readonly scroll: HTMLElement;
 	private readonly handlers: Handlers;
+	private readonly canvas = byId('canvas');
 	private readonly rows = select(byId('rows')) as Selection<HTMLElement, unknown, null, undefined>;
 	private readonly dots = select<SVGGElement, unknown>('#dots');
 	private readonly edges = select<SVGGElement, unknown>('#edges');
 	private readonly colourOf = new Map<string, string>();
+	private readonly clock = new Clock();
+	private readonly items = new Map<string, Item>();
+	private readonly lines = new Map<string, Line>();
+	/** Where the text starts. */
+	private readonly text = new Moving({ left: 0 });
 	private graph?: Graph;
 	private result?: Layout;
 	/** The row that Tab goes to. */
 	private current?: string;
+	/** Set when the focused row went away, and another has to take its focus. */
+	private pendingFocus = false;
 
 	constructor(scroll: HTMLElement, handlers: Handlers) {
 		this.scroll = scroll;
 		this.handlers = handlers;
-		new ResizeObserver(() => this.draw()).observe(scroll);
+		new ResizeObserver(() => this.place(true)).observe(scroll);
 		// On the document, so keys work as soon as VS Code focuses the view, before any row has been clicked.
 		document.addEventListener('keydown', event => {
 			if (!(event.target as Element).closest('select, button')) this.onKey(event);
@@ -46,72 +84,216 @@ export class Scene {
 		});
 	}
 
-	update(graph: Graph, result: Layout): void {
+	/** Shows a new layout. `instant` skips the animation, for a graph that has nothing to do with the last one. */
+	update(graph: Graph, result: Layout, instant = false): void {
 		this.graph = graph;
 		this.result = result;
 		this.pickColours(result);
-		this.draw();
+		this.place(instant || !this.items.size);
 	}
 
-	private draw(): void {
+	/** Gives everything its new place, and sets it moving. */
+	private place(instant: boolean): void {
 		if (!this.result || !this.graph || !this.scroll.clientWidth) return;
-		const { rows, edges, width } = this.result;
-		const graph = this.graph;
+		const { rows, edges, width, folded } = this.result;
 		// However many lanes there are, they never take more than a third of the width.
 		const laneWidth = Math.min(LANE, (this.scroll.clientWidth / 3 - PAD) / width);
 		const xOf = (lane: number) => PAD + lane * laneWidth;
-		const items = rows.map((row, i): Item => ({ row, x: xOf(row.lane ?? 0), y: i * ROW + ROW / 2 }));
-		const byRow = new Map(items.map(item => [item.row.id, item]));
-		const lines = edges.map((edge): Line => {
-			const from = byRow.get(edge.from)!;
-			return { edge, from, to: byRow.get(edge.to)!, lane: xOf(edge.lane), sync: from.row.commit?.sync ?? 'both' };
-		});
-		const canvas = byId('canvas');
-		canvas.style.height = `${rows.length * ROW}px`;
-		canvas.style.setProperty('--graph', `${xOf(width - 1) + PAD}px`);
+		const target = new Map(rows.map((row, i) => [row.id, { x: xOf(row.lane ?? 0), y: i * ROW + ROW / 2 }]));
+		const before = new Map([...this.items].map(([key, item]) => [key, { ...item.at.now }]));
+		const byHash = new Map(this.graph.commits.map(commit => [commit.hash, commit]));
+
+		/** Where something new grows from: its fold, or else the nearest commit below it that was here before. */
+		const origin = (row: Row) => {
+			const own = target.get(row.id)!;
+			if (row.inside && before.has(row.inside)) return { x: own.x, y: before.get(row.inside)!.y };
+			for (let commit = row.commit; commit; commit = byHash.get(commit.parents[0])) {
+				const found = before.get(commit.hash);
+				if (found) return found;
+			}
+			return own;
+		};
+
+		const byRow = new Map<string, Item>();
+		for (const row of rows) {
+			let item = this.items.get(row.id);
+			if (!item) {
+				const { x, y } = origin(row);
+				item = { key: row.id, row, leaving: false, at: new Moving({ x, y, shown: 0, ...lookOf(row) }) };
+				this.items.set(item.key, item);
+			}
+			item.row = row;
+			item.leaving = false;
+			item.at.aim({ ...target.get(row.id)!, shown: 1, ...lookOf(row) });
+			byRow.set(row.id, item);
+		}
+		for (const item of this.items.values()) {
+			if (byRow.get(item.row.id) === item) continue;
+			item.leaving = true;
+			// Folded commits go into their fold. The rest fade where they are.
+			item.at.aim({ shown: 0, ...target.get(folded.get(item.row.id) ?? '') });
+		}
+
+		const kept = new Set<Line>();
+		for (const edge of edges) {
+			const [from, to] = [byRow.get(edge.from)!, byRow.get(edge.to)!];
+			// Known by its child, so that it stays the same line when a rebase gives the child a new parent.
+			const key = edge.first ? from.key : `${from.key}>${to.key}`;
+			let line = this.lines.get(key);
+			if (line) {
+				const [last, next] = [line.to.at.now, to.at.now];
+				line.at.now.dx += last.x - next.x;
+				line.at.now.dy += last.y - next.y;
+			} else {
+				line = { key, edge, from, to, leaving: false, at: new Moving({ lane: from.at.now.x, dx: 0, dy: 0, shown: 0, ...lookOf(from.row) }) };
+				this.lines.set(key, line);
+			}
+			Object.assign(line, { edge, from, to, leaving: false });
+			line.at.aim({ lane: xOf(edge.lane), dx: 0, dy: 0, shown: 1, ...lookOf(from.row) });
+			kept.add(line);
+		}
+		for (const line of this.lines.values()) {
+			if (kept.has(line)) continue;
+			line.leaving = true;
+			line.at.aim({ shown: 0 });
+		}
+
+		this.text.aim({ left: xOf(width - 1) + PAD });
+		// Tall enough for whatever is on its way out.
+		const height = rows.length * ROW;
+		this.canvas.style.height = `${Math.max(height, this.canvas.offsetHeight)}px`;
+		const anchor = this.findAnchor(byRow);
+		this.join();
+		this.canvas.classList.add('moving');
+		this.clock.start(progress => {
+			this.step(progress);
+			anchor();
+			if (progress < 1) return;
+			this.canvas.style.height = `${height}px`;
+			this.canvas.classList.remove('moving');
+			for (const map of [this.items, this.lines]) for (const [key, { leaving }] of map) if (leaving) map.delete(key);
+			this.join();
+		}, instant);
+	}
+
+	/** When scrolled down, keeps the topmost visible commit where it is while rows come and go above it. */
+	private findAnchor(byRow: Map<string, Item>): () => void {
+		const { scrollTop } = this.scroll;
+		const item = scrollTop < ROW ? undefined : [...byRow.values()].filter(({ at }) => at.now.shown && at.now.y >= scrollTop)
+			.reduce<Item | undefined>((best, next) => !best || next.at.now.y < best.at.now.y ? next : best, undefined);
+		if (!item) return () => undefined;
+		const start = item.at.now.y;
+		let last = scrollTop;
+		return () => {
+			// The user scrolls: let them.
+			if (Math.abs(this.scroll.scrollTop - last) > 1) return;
+			this.scroll.scrollTop = scrollTop + item.at.now.y - start;
+			last = this.scroll.scrollTop;
+		};
+	}
+
+	/** Makes the elements match the items and lines. */
+	private join(): void {
+		const graph = this.graph!;
+		const items = [...this.items.values()];
+		const live = this.result!.rows;
 
 		// Focus stays on the same commit. If that is gone, it moves to whatever took its place.
 		const focused = document.activeElement?.closest<HTMLElement>('.row');
-		if (!byRow.has(this.current ?? '')) {
-			const index = this.current ? this.rows.selectAll<HTMLElement, Item>('.row').data().findIndex(item => item.row.id === this.current) : -1;
-			this.current = rows[Math.max(0, Math.min(index, rows.length - 1))]?.id;
+		if (!live.some(row => row.id === this.current)) {
+			const order = this.rows.selectAll<HTMLElement, Item>('.row').data().map(item => item.row.id);
+			const index = order.indexOf(this.current ?? '');
+			const next = order.slice(Math.max(0, index)).find(id => live.some(row => row.id === id));
+			this.current = next ?? live[index < 0 ? 0 : live.length - 1]?.id;
+			if (focused) this.pendingFocus = true;
 		}
 
-		this.edges.selectAll<SVGPathElement, Line>('path').data(lines, line => line.edge.id).join('path')
-			.attr('class', line => line.sync)
+		this.edges.selectAll<SVGPathElement, Line>('path').data(this.lines.values(), line => line.key).join('path')
 			.attr('data-from', line => line.edge.from)
 			.attr('data-to', line => line.edge.to)
-			.style('--line', line => this.colour(line.edge.line))
-			.attr('d', line => edgePath(line.from.x, line.from.y, line.lane, line.to.x, line.to.y));
+			.classed('leaving', line => line.leaving)
+			.filter(line => !line.leaving)
+			.style('--line', line => this.colour(line.edge.line));
 
-		this.dots.selectAll<SVGGElement, Item>('g').data(items.filter(item => item.row.lane !== undefined), item => item.row.id)
+		this.dots.selectAll<SVGGElement, Item>('g').data(items.filter(item => item.row.lane !== undefined), item => item.key)
 			.join(enter => {
 				const group = enter.append('g');
-				group.append('path').attr('class', 'stub').attr('d', `M0 0C2 5 5 7 9 8`);
+				group.append('path').attr('class', 'stub').attr('d', 'M0 0C2 5 5 7 9 8');
 				group.append('circle').attr('class', 'back');
 				group.append('path').attr('class', 'face');
 				return group;
 			})
 			.attr('data-id', item => item.row.id)
-			.attr('class', item => dotClass(item.row, graph))
+			.attr('class', item => `${dotClass(item.row, graph)}${item.leaving ? ' leaving' : ''}`)
+			// What is leaving keeps the colour it had.
+			.filter(item => !item.leaving)
 			.style('--line', item => this.colour(item.row.line))
-			.attr('transform', item => `translate(${item.x} ${item.y})`)
 			.each(function (item) {
 				select(this).select('.back').attr('r', RADIUS + (item.row.id === graph.head.hash ? 3 : 1.5));
 				select(this).select('.face').attr('d', item.row.commit && !item.row.commit.gap ? circle(RADIUS) : [-5, 0, 5].map(y => circle(1.5, y)).join(''));
 			});
 
 		const names = namesByCommit(graph);
-		this.rows.selectAll<HTMLElement, Item>('.row').data(items, item => item.row.id)
+		const place = new Map(live.map((row, i) => [row.id, i]));
+		this.rows.selectAll<HTMLElement, Item>('.row')
+			.data(items.toSorted((a, b) => (place.get(a.row.id) ?? Infinity) - (place.get(b.row.id) ?? Infinity)), item => item.key)
 			.join(enter => enter.append(() => this.makeRow()))
 			.order()
 			.attr('data-id', item => item.row.id)
 			.attr('tabindex', item => item.row.id === this.current ? 0 : -1)
-			.style('--line', item => this.colour(item.row.line))
-			.style('transform', item => `translateY(${item.y - ROW / 2}px)`)
-			.each((item, i, all) => fill(all[i], item.row, graph, names.get(item.row.id) ?? []));
+			.attr('aria-hidden', item => item.leaving || null)
+			.each((item, i, all) => {
+				all[i].classList.toggle('leaving', item.leaving);
+				if (item.leaving) return;
+				all[i].style.setProperty('--line', this.colour(item.row.line));
+				fill(all[i], item.row, graph, names.get(item.row.id) ?? []);
+			});
 
-		if (focused && !focused.isConnected) this.focus(this.current);
+		if (this.pendingFocus) {
+			this.pendingFocus = false;
+			this.focus(this.current);
+		}
+	}
+
+	/** Draws one frame. Lines are drawn from where their two dots are, so they can't come apart. */
+	private step(progress: number): void {
+		const moved = new Set<Item>();
+		for (const item of this.items.values()) {
+			if (progress && item.at.still) continue;
+			item.at.step(progress);
+			moved.add(item);
+		}
+		this.text.step(progress);
+		this.canvas.style.setProperty('--graph', `${this.text.now.left}px`);
+
+		this.edges.selectAll<SVGPathElement, Line>('path').each((line, i, all) => {
+			if (progress && line.at.still && !moved.has(line.from) && !moved.has(line.to)) return;
+			line.at.step(progress);
+			const { lane, dx, dy, shown, solid, faint } = line.at.now;
+			const [from, to] = [line.from.at.now, line.to.at.now];
+			select(all[i])
+				.attr('d', edgePath(from.x, from.y, lane, to.x + dx, to.y + dy))
+				.attr('stroke-dasharray', solid === 1 ? null : `${4 + 3 * solid} ${3 - 3 * solid}`)
+				.style('opacity', opacity(shown, faint));
+		});
+
+		this.dots.selectAll<SVGGElement, Item>('g').each((item, i, all) => {
+			if (!moved.has(item)) return;
+			const { x, y, shown, solid, faint } = item.at.now;
+			const group = select(all[i]).attr('transform', `translate(${x} ${y}) scale(${shown})`);
+			group.select('.face')
+				// Four dashes around the circle, which grow until they meet.
+				.attr('stroke-dasharray', solid === 1 ? null : `${DASH + GAP * solid} ${GAP - GAP * solid}`)
+				.attr('fill-opacity', solid)
+				.style('opacity', opacity(1, faint));
+			group.select('.stub').style('opacity', opacity(1, faint));
+		});
+
+		this.rows.selectAll<HTMLElement, Item>('.row').each((item, i, all) => {
+			if (!moved.has(item)) return;
+			all[i].style.transform = `translateY(${item.at.now.y - ROW / 2}px)`;
+			all[i].style.opacity = String(item.at.now.shown);
+		});
 	}
 
 	private makeRow(): HTMLElement {
@@ -190,6 +372,9 @@ export class Scene {
 		}
 	}
 }
+
+/** `shown` and `faint` go from 0 to 1. */
+const opacity = (shown: number, faint: number) => shown * (1 - (1 - FAINT) * faint);
 
 const circle = (r: number, y = 0) => `M${-r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 

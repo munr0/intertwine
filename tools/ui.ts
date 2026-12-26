@@ -39,7 +39,7 @@ export async function showGraph(window: Window): Promise<Frame> {
 }
 
 export function subjects(graph: Frame): Promise<string[]> {
-	return graph.locator('.row .subject').allInnerTexts();
+	return graph.locator('.row:not(.leaving) .subject').allInnerTexts();
 }
 
 /** Runs the checks, saves a screenshot of every window when one fails, and closes them all at the end. */

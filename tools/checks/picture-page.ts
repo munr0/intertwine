@@ -63,11 +63,13 @@ check('one commit 300 behind does not show 300 rows, and the fold opens and clos
 	const fold = page.page.locator('.row.fold');
 	equal(await fold.innerText(), '299 commits on origin/main', 'fold');
 	await fold.click();
+	await page.still();
 	equal(await rows.count(), 15 + 299, 'rows when open');
 	equal(await fold.getAttribute('aria-expanded'), 'true', 'aria-expanded');
 	checkPicture(graph, { ...await page.picture(), laneWidth: 16 }, new Set([`fold:${hash('T31')}`]));
 	await fold.focus();
 	await page.page.keyboard.press('ArrowLeft');
+	await page.still();
 	equal(await rows.count(), 15, 'rows when closed again');
 	assert((await rows.last().innerText()).includes('Older history is not shown'), 'the last row must say that history goes on');
 	await page.close();
@@ -92,7 +94,7 @@ check('sync state is drawn on every commit and line', async () => {
 		const style = async (commit: string) => page.page.evaluate(hash => {
 			const face = getComputedStyle(document.querySelector(`#dots > [data-id="${hash}"] .face`)!);
 			const line = getComputedStyle(document.querySelector(`#edges > [data-from="${hash}"]`)!);
-			return { dashed: face.strokeDasharray !== 'none', filled: face.fill !== 'none', opacity: Number(face.opacity), lineDashed: line.strokeDasharray !== 'none', lineOpacity: Number(line.opacity) };
+			return { dashed: face.strokeDasharray !== 'none', filled: face.fillOpacity === '1', opacity: Number(face.opacity), lineDashed: line.strokeDasharray !== 'none', lineOpacity: Number(line.opacity) };
 		}, hash(commit));
 		equal(await style('F2'), { dashed: false, filled: true, opacity: 1, lineDashed: false, lineOpacity: 1 }, `${theme}: local and pushed`);
 		equal(await style('F4'), { dashed: true, filled: false, opacity: 1, lineDashed: true, lineOpacity: 1 }, `${theme}: local only`);

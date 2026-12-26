@@ -10,6 +10,8 @@ export interface Row {
 	commit?: Commit;
 	/** Set on the row that stands for, or heads, a stretch of trunk. */
 	fold?: { count: number; open: boolean };
+	/** The open fold that it is part of. */
+	inside?: string;
 	/** Whose line it is on: `TRUNK`, `SELECTED`, a branch name, or a hash for a merged line with no name. */
 	line: string;
 }
@@ -18,6 +20,8 @@ export interface Edge {
 	id: string;
 	from: string;
 	to: string;
+	/** The line that carries on from a commit to its first parent. The others are merges. */
+	first: boolean;
 	/** The lane it runs down between its two ends. */
 	lane: number;
 	/** Whose colour it has. */
@@ -29,6 +33,8 @@ export interface Layout {
 	edges: Edge[];
 	/** How many lanes wide it is. */
 	width: number;
+	/** The closed fold that each hidden commit is in. */
+	folded: Map<string, string>;
 	memory: LaneMemory;
 }
 
@@ -59,7 +65,7 @@ export const SELECTED = ':selected';
 const MIN_FOLD = 3;
 
 export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memory?: LaneMemory): Layout {
-	const { rows, nodes, spine } = fold(graph, open);
+	const { rows, nodes, spine, folded } = fold(graph, open);
 	const rowOf = new Map(rows.map((row, i) => [row.id, i]));
 	const strips = findStrips(graph, nodes, spine);
 	const stripOf = new Map(strips.flatMap(strip => strip.nodes.map(node => [node.id, strip] as const)));
@@ -91,7 +97,7 @@ export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memo
 				strip.top = Math.min(strip.top, row + 1);
 				tracks.set(key, strip);
 			}
-			edges.push({ id: `${node.id}>${parent}`, from: node.id, to: parent, strip, line: parent === node.first ? own.name : target.name });
+			edges.push({ id: `${node.id}>${parent}`, from: node.id, to: parent, first: parent === node.first, strip, line: parent === node.first ? own.name : target.name });
 		}
 	}
 
@@ -106,6 +112,7 @@ export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memo
 	}
 	return {
 		rows,
+		folded,
 		// A merge into the very next row goes straight there and needs no lane.
 		edges: edges.map(({ strip, ...edge }) => ({ ...edge, lane: strip.lane ?? stripOf.get(edge.to)!.lane! })),
 		width: Math.max(...all.map(strip => strip.lane! + 1)),
@@ -117,7 +124,7 @@ export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memo
 }
 
 /** Picks the rows to show, folding stretches of trunk that nothing shown touches. */
-function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: Node[]; spine: Set<string> } {
+function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: Node[]; spine: Set<string>; folded: Map<string, string> } {
 	const byHash = new Map(graph.commits.map(commit => [commit.hash, commit]));
 	const line = (from = '') => {
 		const hashes = new Map<string, number>();
@@ -142,8 +149,8 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 	const rows: Row[] = [];
 	const nodes: Node[] = [];
 	const inFold = new Map<string, string>();
-	const show = (commit: Commit) => {
-		rows.push({ id: commit.hash, commit, line: '' });
+	const show = (commit: Commit, inside?: string) => {
+		rows.push({ id: commit.hash, commit, inside, line: '' });
 		nodes.push({ id: commit.hash, parents: commit.parents, first: commit.parents[0], commit });
 	};
 	for (let i = 0; i < graph.commits.length; i++) {
@@ -155,7 +162,7 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 			const count = run.reduce((sum, commit) => sum + (commit.gap?.count ?? 1), 0);
 			rows.push({ id, fold: { count, open: open.has(id) }, line: '' });
 			if (open.has(id)) {
-				run.forEach(show);
+				for (const commit of run) show(commit, id);
 			} else {
 				for (const commit of run) inFold.set(commit.hash, id);
 				// It sits on trunk's own line if any of it does, else on the selected branch's.
@@ -165,7 +172,7 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 				if (onTrunk) spine.set(id, spine.get(onTrunk.hash)!);
 			}
 		} else {
-			run.forEach(show);
+			for (const commit of run) show(commit);
 		}
 		if (i < graph.commits.length) show(graph.commits[i]);
 	}
@@ -174,7 +181,7 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 		node.parents = [...new Set(node.parents.map(placeOf))].filter(parent => parent !== node.id);
 		node.first &&= placeOf(node.first);
 	}
-	return { rows, nodes, spine: new Set(spine.keys()) };
+	return { rows, nodes, spine: new Set(spine.keys()), folded: inFold };
 }
 
 /** Splits the graph into lines of first parents. Each keeps one lane from end to end. */

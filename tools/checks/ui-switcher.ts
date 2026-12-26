@@ -25,11 +25,11 @@ check('the dropdown is at the top left of the graph', async () => {
 check('picking a branch checks it out, and the rest of VS Code follows', async () => {
 	await select.selectOption('green');
 	await until('green to be checked out', () => current() === 'green');
-	await until('the graph of green', async () => await graph.locator('.row.head .subject').innerText() === 'Green buttons');
+	await until('the graph of green', async () => await graph.locator('.row.head:not(.leaving) .subject').innerText() === 'Green buttons');
 	await page.locator('.statusbar-item', { hasText: 'green' }).waitFor();
 	await showsBranch('green');
 	await select.selectOption('blue');
-	await until('the graph of blue', async () => await graph.locator('.row.head .subject').innerText() === 'Blue buttons');
+	await until('the graph of blue', async () => await graph.locator('.row.head:not(.leaving) .subject').innerText() === 'Blue buttons');
 	await page.locator('.statusbar-item', { hasText: 'blue' }).waitFor();
 });
 
@@ -71,7 +71,7 @@ check('changing your mind while a switch is still running ends on the last pick'
 		for (const pick of picks) await select.selectOption(pick);
 		// Settled: right, and still right two seconds later.
 		const right = async () => {
-			const shown = [current(), await select.inputValue(), await graph.locator('.row.head .branch').innerText()];
+			const shown = [current(), await select.inputValue(), await graph.locator('.row.head:not(.leaving) .branch').innerText()];
 			return shown.every(name => name === picks.at(-1));
 		};
 		await until(`everything to settle on ${picks.at(-1)}`, async () => {

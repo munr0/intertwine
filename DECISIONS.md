@@ -81,3 +81,12 @@ One line each: what was chosen, and why.
 - Waits while a `git` command is running in a terminal, so the two don't fight over locks.
 - Opening the graph fetches, unless the last fetch was under a minute ago: focus mode and tab changes reopen it often.
 - After a failure, a `git fetch`, `pull` or `push` that works in the terminal triggers another try at once.
+
+## Animation
+
+- Everything that moves is a set of numbers heading for a target, and one clock steps them all along the same curve. Lines are drawn from where their two dots are in that frame, so rows, dots and lines can't come apart. A change half way through takes the current numbers as its start.
+- A line is known by its child commit, not by both ends. After a rebase it is still the same line, and its lower end slides from the old parent to the new one.
+- New commits grow from the nearest commit below them that was already there. For a plain commit that is the top of its own lane; for a fetch, it is the commit they branch off.
+- 420 ms, easing in and out. It eases only out when it interrupts another, so things already moving don't stop first.
+- When scrolled down, the commits in view stay put while rows come and go above. Not in the spec, but "unrelated commits stay still" should hold for someone reading further down too.
+- Motion is checked with the page's clock stopped and stepped by hand, so the numbers are exact on any machine. `timed-motion` then confirms, in real time in a real window, that the same animations play.

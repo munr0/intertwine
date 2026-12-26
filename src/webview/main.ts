@@ -20,6 +20,7 @@ const saved = vscode.getState();
 const open = new Set(saved?.open);
 let memory = saved?.memory;
 let branch = saved?.branch;
+let root: string | undefined;
 let graph: Graph | undefined;
 
 const details = new Details(byId('details'), byId('scroll'));
@@ -48,7 +49,9 @@ function draw(): void {
 	const result = layout(graph, open, memory);
 	memory = result.memory;
 	details.hide();
-	scene.update(graph, result);
+	// Another repo has nothing to do with the last one, so there is nothing to follow with the eye.
+	scene.update(graph, result, graph.root !== root);
+	root = graph.root;
 	vscode.setState({ branch, memory, open: [...open] });
 }
 

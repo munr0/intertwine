@@ -58,6 +58,7 @@ for (const [name, { scenario, act, themes = ['dark', 'light'] as Theme[] }] of O
 			const page = await GraphPage.open(browser, { theme, width, height });
 			await page.show(graph);
 			await act?.(page, graph);
+			await page.still();
 			const file = `${name}-${size}-${theme}.png`;
 			const image = await page.page.screenshot({ animations: 'allow', caret: 'hide' });
 			await page.close();

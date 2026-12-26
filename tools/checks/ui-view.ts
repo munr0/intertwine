@@ -16,7 +16,7 @@ check('the graph is a view in the bottom panel', async () => {
 });
 
 check('it shows the entangled branches, and not the unrelated one', async () => {
-	const labels = await graph.locator('.branch').allInnerTexts();
+	const labels = await graph.locator('.row:not(.leaving) .branch').allInnerTexts();
 	equal(labels, ['login', 'login-wide', 'origin/login', 'origin/sam/login-tests', 'origin/main'], 'branches');
 	assert(!(await subjects(graph)).some(subject => subject.startsWith('Rewrite guide')), 'unrelated work is shown');
 });
@@ -31,8 +31,12 @@ check('clicking a commit opens its changes in the multi-file diff', async () => 
 });
 
 check('the arrow keys and Enter work as soon as the view has focus', async () => {
-	await window.command('Intertwine: Focus on Graph View');
-	await until('keyboard focus in the graph', () => graph.evaluate(() => document.hasFocus() && !!document.activeElement?.closest('.row')));
+	// While the diff from the last check is still opening, it can take the focus back. So ask again, as a person would.
+	await until('keyboard focus in the graph', async () => {
+		await window.command('Intertwine: Focus on Graph View');
+		await new Promise(resolve => setTimeout(resolve, 500));
+		return graph.evaluate(() => document.hasFocus() && !!document.activeElement?.closest('.row'));
+	});
 	await page.keyboard.press('Home');
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
@@ -50,18 +54,18 @@ check('hovering shows the details in a real window', async () => {
 });
 
 check('a setting takes effect at once', async () => {
-	const before = await graph.locator('.row').count();
+	const before = await graph.locator('.row:not(.leaving)').count();
 	git(team.dir, 'config', 'log.showSignature', 'true');
 	await window.settings({ 'intertwine.trunkContext': 2 });
 	await until(`${before - 8} rows`, async () => {
-		const rows = await graph.locator('.row').count();
+		const rows = await graph.locator('.row:not(.leaving)').count();
 		return rows === before - 8 || Promise.reject(new Error(`${rows} rows`));
 	});
 	await window.settings({ 'intertwine.trunk': 'nope' });
 	await until('the note', async () => (await graph.locator('#note').innerText()).includes('nope'));
-	equal(await graph.locator('.branch').allInnerTexts(), ['login'], 'only the selected branch');
+	equal(await graph.locator('.row:not(.leaving) .branch').allInnerTexts(), ['login'], 'only the selected branch');
 	await window.settings({});
-	await until('all trunk rows', async () => await graph.locator('.row').count() === before);
+	await until('all trunk rows', async () => await graph.locator('.row:not(.leaving)').count() === before);
 });
 
 check('a repo with no commits gets a short message', async () => {
