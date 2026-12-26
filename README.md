@@ -37,11 +37,11 @@ The **Graph** button in the status bar and **Intertwine: Toggle Focus Mode** in 
 
 ### Switch branches
 
-Pick a branch in the dropdown at the top left to check it out, or use `git switch` in the terminal – both stay in sync. If uncommitted changes are in the way, **Stash & Switch** puts them aside; `git stash pop` brings them back.
+Pick a branch in the dropdown at the top left to check it out, or use `git switch` in the terminal – both stay in sync. If you `cd` to a worktree that VS Code hasn't opened, a link beside the dropdown shows it. If uncommitted changes are in the way, **Stash & Switch** puts them aside; `git stash pop` brings them back.
 
 ### From the keyboard
 
-<kbd>↑</kbd> and <kbd>↓</kbd> move between commits, <kbd>Enter</kbd> opens one or toggles a fold. In the branch dropdown, the arrow keys only browse. <kbd>Enter</kbd> checks the branch out.
+<kbd>↑</kbd> and <kbd>↓</kbd> move between commits, <kbd>Enter</kbd> opens one or toggles a fold, and <kbd>Space</kbd> opens one but keeps you in the graph. In the branch dropdown, the arrow keys only browse. <kbd>Enter</kbd> checks the branch out.
 
 ## Settings
 
@@ -58,7 +58,7 @@ Background fetches never ask for a password. If a remote needs one, the fetch fa
 npm ci
 npm run build
 npm run drive -- start team   # try it in a throwaway VS Code, on a generated repo
-npm run verify                # every check, about two minutes
+npm run verify                # every check, about three minutes
 npm run prove                 # plant bugs, to check the checks
 ```
 
