@@ -356,6 +356,11 @@
           "description": "Minutes between background fetches."
         }
       }
+    },
+    "configurationDefaults": {
+      "terminal.integrated.commandsToSkipShell": [
+        "intertwine.toggleFocusMode"
+      ]
     }
   },
   "scripts": {

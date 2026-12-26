@@ -59,6 +59,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | It works out what was open whatever started it, and leaves a maximized panel so | Done | `ui-focus` "the command palette, the view button and the status bar button do the same", `ui-focus` "a panel that was maximized already is left so, and the side bars come back" |
 | It never moves the keyboard from the Terminal into a file | Done | `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
 | `Ctrl+Alt+G` | Done | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there" |
+| The shortcut works from the Terminal | Done; on Linux only CI can tell | `documents` "every shortcut also works from the Terminal", `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
 | `Cmd+Alt+G` on macOS | Done, never pressed on a Mac | `documents` "every keybinding has its macOS form" |
 | Status bar button, title bar button, command palette | Done | `ui-focus` "the command palette, the view button and the status bar button do the same" |
 | Offers once to move the Terminal, and never moves anything without a yes | Done | `ui-focus` "the first time, it offers to put the Terminal beside the graph, and changes nothing until then", `ui-focus` "the offer is made only once", `ui-focus` "saying no to the offer leaves the layout alone, and the command still works later" |

@@ -174,3 +174,9 @@ Round 5, the last, compared the graph with plain Git after nearly every step and
 - Not changed, because VS Code doesn't tell extensions: focus mode can't bring back a panel tab other than the Terminal, or the focus in the Explorer or the search box.
 - Not changed, as taste: "rebasing" is said twice in the header; nothing says that a bisect is running; for about 0.1 s of a rebase, text that slides can cross text that fades; and a row that gets the focus by Tab shows its details only after the first arrow key.
 - Rounds 3, 4 and 5 all asked why a rebase hides **your own `origin/` branch and the branches stacked on yours**. It is what section 2 says, so it is a choice for whoever owns the spec, and the first one worth a second look.
+
+## From the first runs on CI
+
+- **On Linux, the focus mode shortcut did nothing while the keyboard was in the Terminal**: the shell got the key. VS Code only holds back commands on its own list, so the manifest adds ours to the default of `terminal.integrated.commandsToSkipShell`. On Windows, the terminal ignores `Ctrl+Alt` with a letter, so nothing here could show it. Known limit: someone who has set that list themselves has to add `intertwine.toggleFocusMode` to it.
+- `verify` downloads both versions of VS Code before it starts any window. Two parts that downloaded the same one at once broke each other.
+- `ui-focus` clicked in the Terminal while the window was still changing, and the keyboard could go elsewhere a moment later. It now lets the window settle first, as a person would.

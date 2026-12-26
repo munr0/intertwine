@@ -8,7 +8,8 @@ import { project } from '../vscode.ts';
 
 const read = (...path: string[]) => readFileSync(join(project, ...path), 'utf8');
 const manifest = JSON.parse(read('package.json')) as { contributes: {
-	keybindings: { key: string; mac: string }[];
+	keybindings: { command: string; key: string; mac: string }[];
+	configurationDefaults: Record<string, string[]>;
 	configuration: { properties: Record<string, { default: unknown }> };
 } };
 
@@ -27,6 +28,12 @@ check('the settings have the defaults that Part 1 gives', () => {
 
 check('every keybinding has its macOS form', () => {
 	for (const { key, mac } of manifest.contributes.keybindings) equal([key, mac], ['ctrl+alt+g', 'cmd+alt+g'], 'keys');
+});
+
+check('every shortcut also works from the Terminal', () => {
+	// Unless VS Code is told to keep them, the shell gets them. On Windows it never does, so only CI on Linux would notice.
+	const kept = manifest.contributes.configurationDefaults['terminal.integrated.commandsToSkipShell'];
+	equal([...new Set(manifest.contributes.keybindings.map(({ command }) => command))], kept, 'commands');
 });
 
 check('every planted bug still fits the source', () => {
