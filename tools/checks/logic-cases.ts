@@ -166,6 +166,14 @@ check('operations in progress are recognised', async () => {
 	fails('revert', hashes.get('T1')!);
 	equal((await graphOf(dir)).operation, 'revert', 'revert');
 	git(dir, 'revert', '--abort');
+	const patch = join(dir, '..', 'two.patch');
+	writeFileSync(patch, git(dir, 'format-patch', '-1', '--stdout', 'main') + '\n');
+	fails('am', patch);
+	{
+		const graph = await graphOf(dir);
+		equal([graph.operation, graph.rebasing, graph.head.branch], ['am', undefined, 'work'], 'am');
+	}
+	git(dir, 'am', '--abort');
 	for (const backend of ['--merge', '--apply']) {
 		fails('rebase', backend, 'main');
 		const graph = await graphOf(dir);

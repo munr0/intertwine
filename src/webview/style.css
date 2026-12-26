@@ -305,6 +305,8 @@ button:focus-visible {
 	overflow-wrap: anywhere;
 }
 
+.paragraph + .paragraph { margin-top: 4px; }
+
 .facts, .read-on {
 	flex: none;
 }

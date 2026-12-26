@@ -36,7 +36,8 @@ export interface LocalBranch {
 	worktree?: string;
 }
 
-export type Operation = 'rebase' | 'merge' | 'cherry-pick' | 'revert';
+/** `am` applies patches from a mailbox. */
+export type Operation = 'rebase' | 'am' | 'merge' | 'cherry-pick' | 'revert';
 
 export interface Graph {
 	/** The top folder of the worktree. */

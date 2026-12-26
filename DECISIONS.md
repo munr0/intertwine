@@ -104,7 +104,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 37 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 38 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -156,3 +156,15 @@ Round 4 made about 265 comparisons with plain Git, and found nothing false. It f
 - **A negative `intertwine.trunkContext`** cut the graph in two. It counts as 0 now.
 - Not changed: leaving focus mode shows **the Terminal tab, or the graph if there is no terminal, even if the panel showed Problems before**. VS Code has no way to ask.
 - Not changed: **a branch stacked on yours disappears once you rebase yours**, because the two share no commit any more. Section 2 says so, but it is the moment when that branch needs attention. Worth a second look, together with your own `origin/` branch.
+
+Round 5, the last, compared the graph with plain Git after nearly every step and 140 random operations, and found nothing false. It found one problem it called serious, though borderline, and several small ones.
+
+- **Leaving focus mode within a second of clicking in the Terminal** still put the keyboard in the file it came from. The keybinding now says where the keyboard is, instead of that being worked out from when the graph lost it. A button can't say, so it never goes to a file at all.
+- **A stopped `git am` was called a rebase.** It has its own name now.
+- **The focused row lost its focus when trunk moved**, because its element is moved among the others. It gets it back.
+- **The hint in long details named a key that goes to the Terminal** while the keyboard is there. It only names the key when the keyboard opened the details.
+- **In a low panel, details showed none of the message's body.** A small gap replaces the empty line after the subject, which leaves room for some.
+- Tried and put back: cutting long names in the middle in narrow views too. In 395 pixels that hides whose branch it is, which says more than how the name ends.
+- Not changed, because VS Code doesn't tell extensions: focus mode can't bring back a panel tab other than the Terminal, or the focus in the Explorer or the search box.
+- Not changed, as taste: "rebasing" is said twice in the header; nothing says that a bisect is running; for about 0.1 s of a rebase, text that slides can cross text that fades; and a row that gets the focus by Tab shows its details only after the first arrow key.
+- Rounds 3, 4 and 5 all asked why a rebase hides **your own `origin/` branch and the branches stacked on yours**. It is what section 2 says, so it is a choice for whoever owns the spec, and the first one worth a second look.

@@ -115,7 +115,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Changes in the way: **Stash & Switch** or **Cancel** | Done | `ui-switcher` "Cancel leaves everything as it was", `ui-switcher` "Stash & Switch puts the changes aside and switches", `ui-switcher` "a new file that is in the way is stashed too" |
 | A branch in another worktree is greyed out, with its path | Done | `ui-switcher` "a branch in another worktree is greyed out, with its path" |
 | Detached HEAD shows `detached @ <short hash>` | Done | `timed-live` "the graph follows every Git command within a second", `picture-page` "the dropdown lists branches in order, and the arrow keys only browse" |
-| Mid-rebase, merge, cherry-pick or revert: dropdown off, graph live | Done | `timed-live` "a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view" (all four) |
+| Mid-rebase, `git am`, merge, cherry-pick or revert: dropdown off, graph live | Done | `logic-cases` "operations in progress are recognised", `timed-live` "a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view" (all but `git am`) |
 | No trunk: only the selected branch, and a note naming the setting | Done | `logic-cases` "no trunk: only the selected branch", `picture-page` "odd text is shown as it is" |
 | No commits of its own: trunk and the tip | Done | `logic-cases` "a branch with no commits of its own shows trunk and its tip" |
 | A failed fetch keeps the graph, with a quiet note | Done | `ui-fetch` "a failed fetch keeps the graph and shows a quiet note, until one works" |

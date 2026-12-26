@@ -114,7 +114,7 @@ Matched pairs slide. Everything else fades.
 | Uncommitted changes block a switch | offer **Stash & Switch** or **Cancel**; on Cancel the dropdown returns to the real branch |
 | Branch checked out in another worktree | greyed out in the switcher, with the worktree path |
 | Detached HEAD | switcher shows `detached @ <short hash>`; graph draws from HEAD |
-| Mid-rebase, merge, cherry-pick or revert | switcher disabled; graph still updates live |
+| Mid-rebase, `git am`, merge, cherry-pick or revert | switcher disabled; graph still updates live |
 | No trunk found | show the selected branch only, with a note naming the setting |
 | Selected branch has no non-trunk commits | show trunk and the branch tip only |
 | Fetch fails (offline, sign-in) | keep the last state; show a quiet stale indicator |

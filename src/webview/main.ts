@@ -94,7 +94,7 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 		byId('repo').title = `${graph.root}\nThe graph follows the active terminal.`;
 		byId('elsewhere').textContent = elsewhere ? `Terminal is in ${elsewhere.split('/').at(-1)!} – show it` : '';
 		byId('elsewhere').title = elsewhere ? `Open ${elsewhere} in VS Code, and show its graph.` : '';
-		const [note, more] = graph.operation ? [`${graph.operation[0].toUpperCase()}${graph.operation.slice(1)} in progress`, 'Finish or abort it to switch branches.']
+		const [note, more] = graph.operation ? [`${graph.operation === 'am' ? 'git am' : graph.operation[0].toUpperCase() + graph.operation.slice(1)} in progress`, 'Finish or abort it to switch branches.']
 			: graph.trunk ? ['', ''] : noTrunk(graph);
 		byId('note').textContent = note;
 		byId('note').title = note && `${note}\n${more}`;

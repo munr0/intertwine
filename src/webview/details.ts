@@ -62,8 +62,10 @@ export class Details {
 		const branches = graph.branches.filter(branch => branch.hash === commit.hash).map(branch => branch.name);
 		const date = new Date(commit.date * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 		card.replaceChildren(
-			el('div', 'message', commit.message || '(no message)'),
-			el('div', 'read-on', 'Scroll, or press Shift+↓, to read on'),
+			// A small gap instead of an empty line, so that more of the message fits.
+			el('div', 'message', ...(commit.message || '(no message)').split(/\n{2,}/).map(part => el('div', 'paragraph', part))),
+			// The keys only get here when the graph has the focus.
+			el('div', 'read-on', this.follow ? 'Press Shift+↓ to read on' : 'Scroll to read on'),
 			el('div', 'facts', `${commit.author} <${commit.email}>, ${date}`),
 			el('div', 'facts', [syncText[commit.sync], ...branches].join(' · ')),
 			...commit.hidden ? [el('div', 'facts', 'Merges a branch that nothing here grew from, so it is hidden')] : [],

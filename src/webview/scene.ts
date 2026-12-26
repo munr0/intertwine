@@ -281,6 +281,9 @@ export class Scene {
 		if (this.pendingFocus) {
 			this.pendingFocus = false;
 			this.focus(this.current);
+		} else if (focused?.isConnected && document.activeElement !== focused) {
+			// Moving an element among its siblings takes its focus away.
+			focused.focus({ preventScroll: true });
 		}
 	}
 

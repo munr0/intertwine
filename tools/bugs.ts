@@ -28,11 +28,12 @@ export const bugs: Bug[] = [
 	{ name: 'motion: reduced motion is ignored', file: 'src/webview/motion.ts', from: "document.body.classList.contains('vscode-reduce-motion')", to: 'false', parts: ['motion'] },
 	// The window
 	{ name: 'ui: the details stay open after a click', file: 'src/webview/main.ts', from: '	activate(row, stay = false) {\n		details.hide();', to: '	activate(row, stay = false) {', parts: ['picture-page', 'ui-view'] },
+	{ name: 'ui: the focused row loses its focus when trunk moves', file: 'src/webview/scene.ts', from: 'focused.focus({ preventScroll: true });', to: '', parts: ['picture-page'] },
 	{ name: 'ui: arrow keys in the dropdown check out branches', file: 'src/webview/switcher.ts', from: 'if (!this.byKey) this.commit();', to: 'this.commit();', parts: ['picture-page'] },
 	{ name: 'ui: Cancel stashes anyway', file: 'src/extension/switch.ts', from: 'if (choice !== STASH) return;', to: '', parts: ['ui-switcher'] },
 	{ name: 'ui: leaving focus mode forgets the secondary side bar', file: 'src/extension/focus.ts', from: "if (auxiliaryBar) await this.open('workbench.action.toggleAuxiliaryBar');", to: '', parts: ['ui-focus'] },
 	{ name: 'ui: the status bar button assumes which side bars are open', file: 'src/extension/focus.ts', from: 'return known ?? await until(', to: "return known ?? command.endsWith('Sidebar'); void until(", parts: ['ui-focus'] },
-	{ name: 'ui: leaving focus mode puts the keyboard in a file', file: 'src/extension/focus.ts', from: 'await run(typing === false && !maximized ?', to: 'await run(typing !== null ?', parts: ['ui-focus'] },
+	{ name: 'ui: leaving focus mode puts the keyboard in a file', file: 'src/extension/focus.ts', from: 'await run(typing === false && now === false && !maximized ?', to: 'await run(typing !== null ?', parts: ['ui-focus'] },
 	{ name: 'motion: old text can be read through new text', file: 'src/webview/scene.ts', from: 'Math.max(0, item.at.now.shown * 2 - 1)', to: 'item.at.now.shown', parts: ['motion'] },
 	{ name: 'picture: a long message hides the author and the hash', file: 'src/webview/style.css', from: '	flex: 0 1 auto;\n	min-height: 1.4em;', to: '	flex: none;', parts: ['picture-page'] },
 	{ name: 'ui: focus mode is forgotten when the window reloads', file: 'src/extension/focus.ts', from: 'this.closed = context.workspaceState.get<Closed>(remembered);', to: '', parts: ['ui-focus'] },

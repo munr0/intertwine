@@ -337,6 +337,19 @@ check('everything works from the keyboard', async () => {
 	equal(outline, 'solid', 'focus is visible');
 
 	// The focused commit goes away: focus moves to what took its place, not to nowhere.
+	// Trunk gets a new commit, which moves the row in the list. The row keeps the focus.
+	const [tip, above] = [graph.trunk!.hash, 'f'.repeat(40)];
+	const moved = structuredClone(graph);
+	const at = moved.commits.findIndex(commit => commit.hash === tip);
+	moved.commits.splice(at, 0, { ...moved.commits[at], hash: above, parents: [tip], subject: 'New on trunk' });
+	moved.trunk!.hash = above;
+	moved.branches.find(branch => branch.name === moved.trunk!.name)!.hash = above;
+	await page.keyboard.press('End');
+	for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+	const resting = await focused();
+	await graphPage.show(moved);
+	equal([await page.locator('.row', { hasText: 'New on trunk' }).count(), await focused()], [1, resting], 'focus, after trunk moved');
+	await graphPage.show(graph);
 	await page.keyboard.press('Home');
 	await graphPage.show({ ...graph, head: { ...graph.head, hash: hash('F3') }, branches: graph.branches.map(branch => branch.name === 'login' ? { ...branch, hash: hash('F3') } : branch), commits: graph.commits.filter(commit => commit.hash !== hash('F4')) });
 	equal(await focused(), graph.commits.filter(commit => commit.hash !== hash('F4'))[0].hash, 'focus after its commit went away');
@@ -376,7 +389,7 @@ check('the dropdown lists branches in order, and the arrow keys only browse', as
 	const { branch, ...head } = graph.head;
 	await graphPage.show({ ...graph, head });
 	equal([branch, await select.locator('option').first().innerText(), await select.inputValue()], ['login', `detached @ ${head.hash.slice(0, 7)}`, ''], 'detached');
-	for (const operation of ['rebase', 'merge', 'cherry-pick', 'revert'] as const) {
+	for (const operation of ['rebase', 'am', 'merge', 'cherry-pick', 'revert'] as const) {
 		await graphPage.show({ ...graph, operation });
 		assert(await select.isDisabled(), `the dropdown must be off during a ${operation}`);
 		assert((await page.locator('#note').innerText()).toLowerCase().includes(operation), 'and say why');

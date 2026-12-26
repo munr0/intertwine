@@ -59,7 +59,7 @@ export class FocusMode implements vscode.Disposable {
 	/** The latest from the graph. */
 	private size = { width: 0, height: 0, share: 0 };
 	private focused = false;
-	private blurred = 0;
+	private focusChanged = 0;
 	private busy: Promise<unknown> = Promise.resolve();
 
 	constructor(view: GraphView, context: vscode.ExtensionContext) {
@@ -85,7 +85,7 @@ export class FocusMode implements vscode.Disposable {
 	private toggle(around: Around = {}): Promise<unknown> {
 		return this.busy = this.busy.catch(() => undefined).then(() => {
 			const maximized = around.maximized ?? this.seemsMaximized();
-			return this.closed && maximized && this.view.visible ? this.leave() : this.enter(around, maximized);
+			return this.closed && maximized && this.view.visible ? this.leave(around.typing) : this.enter(around, maximized);
 		});
 	}
 
@@ -125,10 +125,12 @@ export class FocusMode implements vscode.Disposable {
 		await run(`${GraphView.id}.focus`);
 	}
 
-	private async leave(): Promise<void> {
+	/** `now` says whether the keyboard is in the Terminal, if that is known. */
+	private async leave(now: boolean | undefined): Promise<void> {
 		const { sideBar, auxiliaryBar, panel, maximized, terminal, typing } = this.closed!;
-		// A click on the button takes the focus from the graph just before this.
-		const inGraph = this.focused || Date.now() - this.blurred < 1000;
+		// A click on a button moves the focus just before this, so what counts is where it was before the click.
+		const clicked = now === undefined && Date.now() - this.focusChanged < 400;
+		const inGraph = now === undefined ? this.focused !== clicked : !now;
 		await this.remember(undefined);
 		if (!maximized) await this.unmaximize();
 		if (auxiliaryBar) await this.open('workbench.action.toggleAuxiliaryBar');
@@ -140,7 +142,7 @@ export class FocusMode implements vscode.Disposable {
 			await run('workbench.action.terminal.focus');
 		} else if (inGraph) {
 			// Never into a file unless that is where it came from: the next thing typed may be a Git command.
-			await run(typing === false && !maximized ? 'workbench.action.focusActiveEditorGroup' : `${GraphView.id}.focus`);
+			await run(typing === false && now === false && !maximized ? 'workbench.action.focusActiveEditorGroup' : `${GraphView.id}.focus`);
 		} else if (vscode.window.activeTerminal) {
 			// It was in the Terminal beside the graph. A click on the button has taken it from there.
 			await run('workbench.action.terminal.focus');
@@ -194,7 +196,7 @@ export class FocusMode implements vscode.Disposable {
 			if (this.closed && message.share > this.closed.tallest) await this.remember({ ...this.closed, tallest: message.share });
 		} else if (message.type === 'focus') {
 			this.focused = message.here;
-			if (!message.here) this.blurred = Date.now();
+			this.focusChanged = Date.now();
 		} else if (message.type === 'ready' && !this.context.globalState.get(answered)) {
 			// In the graph, not as a notification: those can go straight to the bell menu, unseen.
 			this.view.tell({ type: 'offer' });

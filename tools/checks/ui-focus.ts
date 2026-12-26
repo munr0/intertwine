@@ -174,17 +174,16 @@ check('leaving never moves the keyboard from the Terminal into a file', async ()
 			await set('sideBar', true);
 			await set('auxiliaryBar', true);
 			await showGraph(window);
-			await page.locator('.terminal-wrapper.active').click();
+			await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
 			await until('focus in the Terminal', typing);
 			await settled();
 			await press();
 			await shows('focus mode', inFocus);
 			await graphHasFocus();
+			await settled();
 			if (during === 'terminal') {
-				await page.locator('.terminal-wrapper.active').click();
+				await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
 				await until('focus in the Terminal, by a click', typing);
-				// Longer than it takes to click a button right after leaving the graph.
-				await new Promise(resolve => setTimeout(resolve, 1200));
 			}
 			await settled();
 			await press();
@@ -194,6 +193,26 @@ check('leaving never moves the keyboard from the Terminal into a file', async ()
 			if (name === 'keybinding' || during === 'terminal') assert(await typing(), `${name}, from the ${during}: the keyboard isn't in the Terminal`);
 			else await graphHasFocus();
 		}
+	}
+
+	// From a file to focus mode, then a click in the Terminal, and out again soon after.
+	const inFile = () => page.evaluate(() => !!document.activeElement?.closest('.part.editor'));
+	for (const during of ['terminal', 'graph']) {
+		await page.locator('.part.editor .view-lines').first().click();
+		await until('focus in the file', inFile);
+		await settled();
+		await page.keyboard.press('Control+Alt+G');
+		await shows('focus mode', inFocus);
+		await graphHasFocus();
+		await settled();
+		if (during === 'terminal') {
+			await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
+			await until('focus in the Terminal, by a click', typing);
+		}
+		await page.keyboard.press('Control+Alt+G');
+		await shows('the layout to come back', { sideBar: true, auxiliaryBar: true, editor: true, maximized: false });
+		await settled();
+		assert(await (during === 'terminal' ? typing() : inFile()), `from a file, then the ${during}: the keyboard isn't back`);
 	}
 	equal(await page.locator('.tab.dirty').count(), 0, 'changed files');
 });

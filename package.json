@@ -184,7 +184,8 @@
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "maximized": true
+          "maximized": true,
+          "typing": false
         },
         "when": "panelMaximized"
       },
@@ -239,6 +240,16 @@
           "typing": true
         },
         "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "maximized": true,
+          "typing": true
+        },
+        "when": "panelMaximized && terminalFocus"
       }
     ],
     "menus": {

@@ -309,6 +309,7 @@ function readOperation(dir: string): { operation?: Operation; rebasing?: string 
 	const has = (name: string) => existsSync(join(dir, name));
 	for (const folder of ['rebase-merge', 'rebase-apply']) {
 		if (!has(folder)) continue;
+		if (has(join(folder, 'applying'))) return { operation: 'am' };
 		const file = join(dir, folder, 'head-name');
 		const name = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
 		return { operation: 'rebase', rebasing: name.startsWith('refs/heads/') ? name.slice(11) : undefined };
