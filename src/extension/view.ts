@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import type { FromWebview, ToWebview } from '../protocol.ts';
 import { pageHtml } from './html.ts';
@@ -13,6 +14,9 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 	private readonly registration: vscode.Disposable;
 	private view?: vscode.WebviewView;
 	private last?: ToWebview;
+	/** Whether the keyboard is in the graph, and when that last changed. */
+	focused = false;
+	focusChanged = 0;
 
 	readonly onMessage = this.messages.event;
 	readonly onVisible = this.visibility.event;
@@ -32,6 +36,10 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		webview.options = { enableScripts: true, localResourceRoots: [this.dist] };
 		const subscriptions = [
 			webview.onDidReceiveMessage((message: FromWebview) => {
+				if (message.type === 'focus') {
+					this.focused = message.here;
+					this.focusChanged = Date.now();
+				}
 				if (message.type === 'ready' && this.last) void webview.postMessage(this.last);
 				this.messages.fire(message);
 			}),
@@ -45,6 +53,29 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		const file = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(this.dist, name)).toString();
 		webview.html = pageHtml({ script: file('webview.js'), style: file('webview.css'), csp: webview.cspSource, nonce: randomUUID() });
 		this.visibility.fire(view.visible);
+	}
+
+	focus(): Thenable<unknown> {
+		return vscode.commands.executeCommand(`${GraphView.id}.focus`);
+	}
+
+	/**
+	 * Focuses the graph until it has kept the focus for half a second. A new page can miss it while it loads, and
+	 * whatever else has just opened, such as a diff or a Terminal, can take it a moment later. `loaded` says when
+	 * that is done, if it can be known.
+	 */
+	async keepFocus(loaded = () => true): Promise<void> {
+		if (!this.visible) this.focused = false;
+		await this.focus();
+		for (let tries = 0, kept = 0; tries < 8 && (kept < 2 || !loaded()); tries++) {
+			await sleep(250);
+			if (this.focused) {
+				kept++;
+			} else {
+				kept = 0;
+				await this.focus();
+			}
+		}
 	}
 
 	post(message: ToWebview): void {

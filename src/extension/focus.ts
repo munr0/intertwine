@@ -60,8 +60,6 @@ export class FocusMode implements vscode.Disposable {
 	/** The latest from the graph. */
 	private size = { width: 0, height: 0, share: 0 };
 	private resized = 0;
-	private focused = false;
-	private focusChanged = 0;
 	private busy: Promise<unknown> = Promise.resolve();
 
 	constructor(view: GraphView, context: vscode.ExtensionContext) {
@@ -105,16 +103,16 @@ export class FocusMode implements vscode.Disposable {
 		// Coming back after opening a commit: still bring back what was closed the first time.
 		const { closed } = this;
 		const { visible } = this.view;
-		if (!visible) this.focused = false;
+		if (!visible) this.view.focused = false;
 		if (around.sideBar === undefined || around.auxiliaryBar === undefined) {
 			// The graph has to be there to be measured.
 			if (!visible) this.size.width = 0;
-			await run(`${GraphView.id}.focus`);
+			await this.view.focus();
 			await until(() => this.size.width > 0, 3000);
 		}
 		const sideBar = await this.close('workbench.action.closeSidebar', around.sideBar);
 		const auxiliaryBar = await this.close('workbench.action.closeAuxiliaryBar', around.auxiliaryBar);
-		await run(`${GraphView.id}.focus`);
+		await this.view.focus();
 		// Stored before the panel grows, in case the window closes or reloads right after.
 		await this.remember({
 			// VS Code doesn't say which tab of the panel was open, but it is nearly always the Terminal.
@@ -126,21 +124,15 @@ export class FocusMode implements vscode.Disposable {
 		if (!maximized && !await this.maximize(around.maximized !== undefined) && !closed) this.closed!.maximized = true;
 		await this.remember({ ...this.closed!, tallest: this.size.share });
 		if (panel && visible) return;
-		// The page is new, and can miss the focus while it loads. In older versions, the Terminal can also take it a
-		// moment later, if it comes into view with the panel or has just left it.
-		for (let i = 0; i < 6; i++) {
-			await sleep(250);
-			if (this.focused) return;
-			await run(`${GraphView.id}.focus`);
-		}
+		await this.view.keepFocus();
 	}
 
 	/** `now` says whether the keyboard is in the Terminal, if that is known. */
 	private async leave(now: boolean | undefined): Promise<void> {
 		const { sideBar, auxiliaryBar, panel, maximized, terminal, typing, tallest } = this.closed!;
 		// A click on a button moves the focus just before this, so what counts is where it was before the click.
-		const clicked = now === undefined && Date.now() - this.focusChanged < 400;
-		const inGraph = now === undefined ? this.focused !== clicked : !now;
+		const clicked = now === undefined && Date.now() - this.view.focusChanged < 400;
+		const inGraph = now === undefined ? this.view.focused !== clicked : !now;
 		await this.remember(undefined);
 		if (!maximized) await this.unmaximize(tallest);
 		if (auxiliaryBar) await this.open('workbench.action.toggleAuxiliaryBar');
@@ -157,7 +149,7 @@ export class FocusMode implements vscode.Disposable {
 			// It was in the Terminal beside the graph. A click on the button has taken it from there.
 			await run('workbench.action.terminal.focus');
 			// Unless they aren't side by side after all, and this has covered the graph.
-			if (await until(() => !this.view.visible, 100)) await run(`${GraphView.id}.focus`);
+			if (await until(() => !this.view.visible, 100)) await this.view.focus();
 		}
 	}
 
@@ -210,9 +202,6 @@ export class FocusMode implements vscode.Disposable {
 			this.size = message;
 			this.resized = Date.now();
 			if (this.closed && message.share > this.closed.tallest) await this.remember({ ...this.closed, tallest: message.share });
-		} else if (message.type === 'focus') {
-			this.focused = message.here;
-			this.focusChanged = Date.now();
 		} else if (message.type === 'ready' && !this.context.globalState.get(answered)) {
 			// In the graph, not as a notification: those can go straight to the bell menu, unseen.
 			this.view.tell({ type: 'offer' });

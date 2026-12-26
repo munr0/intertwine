@@ -52,7 +52,9 @@ check('Space opens a commit and leaves the keyboard in the graph', async () => {
 	await page.keyboard.press('Home');
 	await page.keyboard.press(' ');
 	await page.locator('.tab', { hasText: 'Show sign-in errors' }).waitFor();
-	// The diff would have taken the focus by now.
+	// The diff takes the keyboard when it opens, and can do so again when its files have loaded.
+	await page.locator('.multiDiffEntry', { hasText: 'F4.txt' }).first().waitFor();
+	await until('the keyboard to be back in the graph', inGraph);
 	await sleep(1000);
 	assert(await inGraph(), 'the diff took the keyboard');
 	await page.keyboard.press('ArrowDown');

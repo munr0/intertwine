@@ -237,7 +237,8 @@ check('opening a commit from focus mode shows the diff, and the next press retur
 		await shows('focus mode', inFocus);
 		await (await window.graph()).locator(`.row[data-id="${commits.get('F2')}"]`).click();
 		await shows('the diff above the graph', { editor: true, panel: true, sideBar: false });
-		await page.locator('.tab', { hasText: 'Validate email' }).waitFor();
+		// Until the diff has loaded, VS Code can still shrink the panel to show it.
+		await page.locator('.multiDiffEntry').first().waitFor();
 		await settled();
 		await press();
 		await shows('focus mode again', inFocus);

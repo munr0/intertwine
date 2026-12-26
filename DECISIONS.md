@@ -65,7 +65,8 @@ One line each: what was chosen, and why.
 ## Focus mode
 
 - What is open is passed in by `when` clauses, as SPEC suggests, for menus too: a menu can't pass arguments, so the palette and the view button use hidden variants of the command, all called **Toggle Focus Mode**. The status bar button can't use either, so it measures: closing a side bar makes the graph wider, and maximizing makes it taller.
-- After opening, it asks for the focus until the graph says it has it. One late retry was not always enough while the page was still loading.
+- After opening, it asks for the focus until the graph has kept it for half a second. One late retry was not always enough while the page was still loading. After Space on a commit, it goes on until the diff's files have loaded, because VS Code gives them the focus once more.
+- Known limit: for the second or so that the first diff takes to load, VS Code shrinks the panel again to show it. Going back to focus mode before that takes another press.
 - The panel is also closed again on leaving, if it was closed before, since "reverses each step" should mean that.
 - Opening a commit from focus mode shrinks the panel, because VS Code always shows an opened editor. The next press goes back to the full graph instead of leaving, and leaving still restores the original side bars.
 - The status bar button works out whether it is still in focus mode from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
