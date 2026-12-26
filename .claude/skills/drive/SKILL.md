@@ -25,6 +25,9 @@ For anything longer than a few steps, write a script with the same building bloc
 ## Checks
 
 - `npm run verify` runs everything; `npm run verify -- logic` runs only the parts whose name contains `logic`.
+- `picture-*`, `motion` and `screenshots` draw the real page in a headless browser (`tools/page.ts`), which is much faster than a window. `ui-*` use a real VS Code.
+- After a change that is meant to look different, run `UPDATE=1 node tools/checks/screenshots.ts`, and look at every changed picture in `tools/screenshots` before committing it.
+- After using a new `--vscode-*` colour in `style.css`, run `node tools/themes.ts`.
 - `CHECK="some text" node tools/checks/<part>.ts` runs only the matching checks in one part.
 
 ## Known traps
@@ -33,5 +36,7 @@ For anything longer than a few steps, write a script with the same building bloc
 - In the command palette, the top match can be a different command. `Window.command()` picks the exact name.
 - Dialogs are only clickable because of `"window.dialogStyle": "custom"`.
 - The first terminal command waits for a shell integration mark. Typing before that can lose keys.
+- CDP hands each mouse move straight to the frame under it. When the pointer leaves the graph for the rest of the window, the graph never hears about it, so hover states look stuck. A real mouse does send the event. Use `Window.leaveGraph()`.
+- `locator.focus()` inside the graph doesn't move VS Code's own focus, so keys still go elsewhere. Run "Intertwine: Focus on Graph View", or click, first.
 - VS Code 1.151 opens the secondary sidebar by default.
 - Browsers for headless checks live in `.vscode-test/browsers`, not in the shared Playwright folder: `playwright install` deletes browsers there that belong to other projects.

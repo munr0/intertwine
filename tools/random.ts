@@ -140,19 +140,24 @@ export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, 
 	const shown = new Set([trunk, selected].filter(name => name) as string[]);
 	if (trunk) for (const [ref, hash] of hashes) if ([...reach(hash)].some(item => mine.has(item) && !onTrunk.has(item))) shown.add(ref);
 	const own = minus(reach(head, ...[...shown].map(ref => hashes.get(ref)!)), onTrunk);
-	let expected = own;
+	const expected = new Set(own);
 	if (trunk) {
-		const spine: string[] = [];
-		for (let hash: string | undefined = hashes.get(trunk); hash; hash = parents.get(hash)![0]) spine.push(hash);
+		const line = (from: string) => {
+			const found: string[] = [];
+			for (let hash: string | undefined = from; hash; hash = parents.get(hash)![0]) found.push(hash);
+			return found;
+		};
+		const spine = line(hashes.get(trunk)!);
 		const touched = [...own].flatMap(hash => parents.get(hash)!).filter(hash => !own.has(hash));
 		if (onTrunk.has(head)) touched.push(head);
-		const depth = Math.max(0, ...touched.map(hash => {
-			const below = reach(hash);
-			const at = spine.findIndex(item => below.has(item));
-			return at < 0 ? spine.length : at;
-		}));
-		const cut = spine[depth + context + 1];
-		expected = new Set([...own, ...minus(onTrunk, cut ? reach(cut) : new Set())]);
+		let depth = 0;
+		for (const hash of touched) {
+			const path = line(hash);
+			const end = path.findIndex(item => spine.includes(item));
+			for (const item of end < 0 ? path : path.slice(0, end)) expected.add(item);
+			if (end >= 0) depth = Math.max(depth, spine.indexOf(path[end]));
+		}
+		for (const hash of spine.slice(0, depth + context + 1)) expected.add(hash);
 	}
 	const locals = reach(head, ...[...hashes].filter(([ref]) => ref.startsWith('refs/heads/')).map(([, hash]) => hash));
 	const remotes = reach(...[...hashes].filter(([ref]) => ref.startsWith('refs/remotes/')).map(([, hash]) => hash));
@@ -170,7 +175,8 @@ export function graphOfHistory(history: History, context = 10): Graph {
 	const base = { email: 'sam@example.com', date: 1767603600 };
 	const commits = history.commits.filter(commit => answer.expected.has(commit.name)).map((commit): Commit => ({
 		...base, hash: commit.name, author: commit.author, subject: `${commit.name} ${commit.message.split('\n')[0]}`, message: commit.message,
-		parents: [...new Set(commit.parents.map(parent => answer.expected.has(parent) ? parent : 'gap:end'))],
+		parents: [...new Set(commit.parents.flatMap((parent, i) => answer.expected.has(parent) ? parent : i ? [] : 'gap:end'))],
+		hidden: commit.parents.filter((parent, i) => i && !answer.expected.has(parent)).length || undefined,
 		sync: answer.localOnly.has(commit.name) ? 'local' : answer.remoteOnly.has(commit.name) ? 'remote' : 'both', trunk: !answer.own.has(commit.name),
 	}));
 	if (commits.some(commit => commit.parents.includes('gap:end'))) {

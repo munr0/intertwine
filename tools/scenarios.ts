@@ -66,6 +66,100 @@ export const scenarios = {
 		builder.head = 'search';
 		return finish(builder, root);
 	},
+
+	/** One commit, on a trunk that has moved on by 300. */
+	behind: root => {
+		const builder = trunk(330).commit('F1', { parents: ['T30'], message: 'Fix the login redirect' })
+			.branch('origin/main', 'T330').branch('main', 'T30').branch('fix/redirect', 'F1');
+		builder.head = 'fix/redirect';
+		return finish(builder, root);
+	},
+
+	/** Trunk merged into your branch, twice, and a side branch merged in. Trunk has newer commits than the ones merged. */
+	merges: root => {
+		const builder = trunk(16)
+			.chain('F', 2, 'T5', i => ({ message: `Add export, part ${i}` }))
+			.commit('M1', { parents: ['F2', 'T8'], message: "Merge branch 'main' into export" })
+			.commit('F3', { parents: ['M1'], message: 'Export as CSV' })
+			.chain('S', 2, 'F2', i => ({ message: `Quote cells, part ${i}`, author: 'Priya Nair' }))
+			.commit('M2', { parents: ['F3', 'S2'], message: "Merge branch 'quoting' into export" })
+			.commit('M3', { parents: ['M2', 'T12'], message: "Merge branch 'main' into export" })
+			.commit('F4', { parents: ['M3'], message: 'Test the exporter' })
+			.branch('origin/main', 'T16').branch('main', 'T12').branch('export', 'F4').branch('origin/export', 'M2');
+		builder.head = 'export';
+		return finish(builder, root);
+	},
+
+	/** You rebased onto Priya's unmerged work. You see what you share, plus what she has added since. */
+	stacked: root => {
+		const builder = trunk(14)
+			.chain('P', 3, 'T10', i => ({ message: ['Add job queue', 'Store jobs', 'Run jobs in order'][i - 1], author: 'Priya Nair' }))
+			.chain('Q', 2, 'P3', i => ({ message: ['Retry with backoff', 'Name the workers'][i - 1], author: 'Priya Nair' }))
+			.chain('F', 2, 'P3', i => ({ message: ['Show queue length', 'Pause the queue'][i - 1] }))
+			.branch('origin/main', 'T14').branch('origin/priya/queue', 'Q2').branch('queue-ui', 'F2');
+		builder.head = 'queue-ui';
+		return finish(builder, root);
+	},
+
+	/** Many people on top of your work, some with very long branch names. */
+	crowd: root => {
+		const builder = trunk(12).chain('F', 6, 'T8', i => ({ message: `Move billing to the new API, step ${i} of 6` }));
+		for (let i = 1; i <= 9; i++) {
+			builder.chain(`R${i}-`, 1 + i % 3, `F${1 + i % 5}`, j => ({ message: `Follow-up ${i}.${j}: adjust invoices for the new billing API`, author: people[i % 4] }))
+				.branch(`origin/${people[i % 4].split(' ')[0].toLowerCase()}/billing-api-follow-up-number-${i}-with-a-long-name`, `R${i}-${1 + i % 3}`);
+		}
+		builder.branch('origin/main', 'T12').branch('move-billing-to-the-new-api-and-remove-the-old-one', 'F6').branch('origin/move-billing-to-the-new-api-and-remove-the-old-one', 'F3');
+		builder.head = 'move-billing-to-the-new-api-and-remove-the-old-one';
+		return finish(builder, root);
+	},
+
+	/** Trunk full of merged pull requests, which should fold away. */
+	pulls: root => {
+		const builder = trunk(3);
+		let tip = 'T3';
+		for (let i = 1; i <= 14; i++) {
+			builder.chain(`W${i}-`, 1 + i % 4, i > 2 ? `M${i - 2}` : 'T3', j => ({ message: `Work ${i}.${j}`, author: people[i % 4] }))
+				.commit(`M${i}`, { parents: [tip, `W${i}-${1 + i % 4}`], message: `Merge pull request #${100 + i} from ${people[i % 4].split(' ')[0].toLowerCase()}/work-${i}`, author: people[i % 4] });
+			tip = `M${i}`;
+		}
+		builder.chain('F', 2, 'M10', i => ({ message: ['Add dark mode', 'Fix contrast'][i - 1] }))
+			.branch('origin/main', 'M14').branch('dark-mode', 'F2').branch('origin/dark-mode', 'F1');
+		builder.head = 'dark-mode';
+		return finish(builder, root);
+	},
+
+	/** Nothing of your own yet: trunk and the tip only. */
+	fresh: root => {
+		const builder = trunk(20).branch('origin/main', 'T20').branch('main', 'T20').branch('ideas', 'T14').branch('origin/lee/docs', 'T9');
+		builder.head = 'ideas';
+		return finish(builder, root);
+	},
+
+	detached: root => {
+		const scenario = finish(team(), root);
+		git(scenario.dir, 'checkout', '-q', '--detach');
+		git(scenario.dir, 'commit', '-q', '--allow-empty', '--date=2026-01-08T09:00:00Z', '-m', 'Try something on a detached HEAD');
+		return scenario;
+	},
+
+	/** No remote, no main, and commits with awkward text. */
+	alone: root => {
+		const builder = new RepoBuilder()
+			.commit('A1', { message: 'First' })
+			.commit('A2', { parents: ['A1'], message: '' })
+			.commit('A3', { parents: ['A2'], message: '<b>Not bold</b> & "quoted"', author: 'Zoë Åström 🌿' })
+			.commit('A4', { parents: ['A3'], message: `A subject that goes on and on, ${'well past the edge of any window, '.repeat(6)}and then stops` })
+			.branch('trial', 'A4');
+		builder.head = 'trial';
+		const dir = join(root, 'project');
+		return { dir, commits: builder.build(dir) };
+	},
+
+	/** A repo with no commits. */
+	empty: root => {
+		const dir = join(root, 'project');
+		return { dir, commits: new RepoBuilder().build(dir, { checkout: false }) };
+	},
 } satisfies Record<string, Build>;
 
 export type ScenarioName = keyof typeof scenarios;

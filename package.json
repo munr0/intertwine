@@ -26,13 +26,47 @@
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [],
+  "extensionDependencies": [
+    "vscode.git"
+  ],
   "contributes": {
-    "commands": [
-      {
-        "command": "intertwine.helloWorld",
-        "title": "Hello World"
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "intertwine",
+          "title": "Intertwine",
+          "icon": "$(git-merge)"
+        }
+      ]
+    },
+    "views": {
+      "intertwine": [
+        {
+          "type": "webview",
+          "id": "intertwine.graph",
+          "name": "Graph"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Intertwine",
+      "properties": {
+        "intertwine.trunk": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "The branch that others are merged into, such as `main` or `origin/develop`. When empty, uses the default branch of `origin`, then `main`, then `master`."
+        },
+        "intertwine.trunkContext": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 0,
+          "maximum": 200,
+          "scope": "resource",
+          "description": "How many trunk commits to show below the oldest one that your branches touch."
+        }
       }
-    ]
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

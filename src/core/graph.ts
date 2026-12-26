@@ -67,31 +67,32 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const cutOff = commits.length > limit;
 	if (cutOff) commits.length = limit;
 
-	let trunkCommits: Commit[] = [];
 	const gaps: Commit[] = [];
 	const cut: string[] = [];
 	if (trunk) {
 		const loaded = new Set(commits.map(commit => commit.hash));
-		let touched = [...new Set(commits.flatMap(commit => commit.parents).filter(parent => !loaded.has(parent)))];
-		// When the limit left some branch commits out, those are missing parents too, and the real
-		// points where the branches leave trunk are further down.
+		// Where the shown branches leave trunk, or merged it.
+		let touched = commits.flatMap(commit => commit.parents).filter(parent => !loaded.has(parent));
 		if (cutOff) {
+			// Some of those are only branch commits that the limit left out. The real ones are further down.
 			const lines = await run(['rev-list', '--boundary', '--stdin'], [...tips, ...notTrunk]);
 			touched = lines.filter(line => line.startsWith('-')).map(line => line.slice(1));
 		}
 		if (!own.length) touched.push(head);
-		const read = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
-		trunkCommits = read.commits;
-		gaps.push(...read.gaps);
-		if (read.cut) cut.push(`^${read.cut}`);
+		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
+		commits.push(...line.commits);
+		gaps.push(...line.gaps);
+		if (line.cut) cut.push(`^${line.cut}`);
 		if (cutOff) {
-			const total = Number(await git.text(['rev-list', '--count', ...tips, ...notTrunk], { signal }));
-			const present = new Set(trunkCommits.map(commit => commit.hash));
-			gaps.push(gap('gap:branches', touched.filter(hash => present.has(hash)), false, total - limit));
+			const present = new Set(line.commits.map(commit => commit.hash));
+			gaps.push(gap('gap:branches', [...new Set(touched)].filter(hash => present.has(hash)), false));
 		}
 	} else if (cutOff) {
-		const total = Number(await git.text(['rev-list', '--count', ...tips], { signal }));
-		gaps.push(gap('gap:branches', [], false, total - limit));
+		gaps.push(gap('gap:branches', [], false));
+	}
+	if (cutOff) {
+		const total = Number(await git.text(['rev-list', '--count', ...tips, ...notTrunk], { signal }));
+		gaps.at(-1)!.gap = { count: total - limit };
 	}
 
 	const [localOnly, remoteOnly] = (await Promise.all([
@@ -100,7 +101,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	])).map(hashes => new Set(hashes));
 	const syncOf = (hash: string): Sync => localOnly.has(hash) ? 'local' : remoteOnly.has(hash) ? 'remote' : 'both';
 
-	const all = [...commits, ...trunkCommits, ...gaps];
+	const all = [...commits, ...gaps];
 	connect(all, gaps, readShallow(dirs.common));
 	for (const commit of all) commit.sync = syncOf(commit.gap ? commit.hash.replace(/^gap:/, '') : commit.hash);
 	return {
@@ -183,67 +184,73 @@ function gap(hash: string, parents: string[], trunk: boolean, count?: number): C
 }
 
 /**
- * Trunk, from its tip to `context` commits below the oldest one that is touched. Follows first parents
- * for the depth, so merged side branches don't use up the context.
+ * Trunk, from its tip to `context` commits below the oldest one that is touched. Follows first parents only:
+ * side branches that were merged into trunk are finished work, and stay hidden like any other branch,
+ * unless a shown branch grew from one.
  */
 async function readTrunk(git: Git, tip: string, touched: string[], context: number, limit: number, signal?: AbortSignal):
 	Promise<{ commits: Commit[]; gaps: Commit[]; cut?: string }> {
-	// The newest commit that everything touched has in common, then the trunk commits above it.
-	const base = touched.length > 1
-		? await git.lines(['merge-base', '--octopus', '--all', ...touched], { signal }).catch(() => [])
-		: touched;
-	const above = touched.length
-		? await git.lines(['rev-list', '--first-parent', '--stdin'], { signal, input: [tip, ...base.map(hash => `^${hash}`)].join('\n') + '\n' })
-		: [];
-	const from = above.length ? `${above.at(-1)}^` : tip;
-	// Fails when the list above already ends at the first commit.
-	const below = (await git.maybe(['rev-list', '--first-parent', `--max-count=${context + 2}`, from], { signal }))?.split('\n') ?? [];
-	const cut = below.length === context + 2 ? below.pop() : undefined;
-	const spine = [...above, ...below];
-
-	const commits = await readCommits(git, [`--max-count=${limit + 1}`], [tip, ...touched, ...cut ? [`^${cut}`] : []], signal, true);
-	const gaps: Commit[] = [];
-	if (commits.length > limit) {
-		// Too many to load: keep the newest, and whatever the shown branches touch. The rest becomes gaps.
-		commits.length = limit;
-		const loaded = new Set(commits.map(commit => commit.hash));
-		const missing = [...touched, ...below].filter(hash => !loaded.has(hash));
-		if (missing.length) commits.push(...await readCommits(git, ['--no-walk'], [...new Set(missing)], signal, true));
-		for (const commit of commits) loaded.add(commit.hash);
-		for (let i = 0; i < spine.length; i++) {
-			if (loaded.has(spine[i])) continue;
-			const start = i;
-			while (i < spine.length && !loaded.has(spine[i])) i++;
-			gaps.push(gap(`gap:${spine[start]}`, spine[i] ? [spine[i]] : [], true, i - start));
+	const input = [tip, ...touched].map(hash => `${hash}\n`).join('');
+	let next = new Map<string, string | undefined>();
+	let spine: string[] = [];
+	let depth = 0;
+	let side: string[] = [];
+	// Most branches leave trunk near its tip, so try a short stretch before reading all of it.
+	for (const max of [2000, Infinity]) {
+		const lines = await git.lines(['rev-list', '--first-parent', '--parents', ...max < Infinity ? [`--max-count=${max}`] : [], '--stdin'], { signal, input });
+		next = new Map(lines.map(line => {
+			const [hash, first] = line.split(' ');
+			return [hash, first];
+		}));
+		spine = [];
+		for (let hash: string | undefined = tip; hash && next.has(hash); hash = next.get(hash)) spine.push(hash);
+		const at = new Map(spine.map((hash, i) => [hash, i]));
+		depth = 0;
+		side = [];
+		// Whether every touched commit was followed all the way to trunk's line, or to a first commit.
+		let complete = true;
+		for (const start of touched) {
+			let hash: string | undefined = start;
+			for (; hash && next.has(hash) && !at.has(hash); hash = next.get(hash)) side.push(hash);
+			if (hash && at.has(hash)) depth = Math.max(depth, at.get(hash)!);
+			else if (hash) complete = false;
 		}
-		// Point the commit above each gap at it.
-		const first = new Map(gaps.map(item => [item.hash.slice(4), item.hash]));
-		for (const commit of commits) commit.parents = commit.parents.map(parent => first.get(parent) ?? parent);
+		if (lines.length < max || complete && spine.length > depth + context + 1) break;
 	}
-	if (cut) {
-		gaps.push(gap(`gap:${cut}`, [], true));
-		for (const commit of commits) commit.parents = commit.parents.map(parent => parent === cut ? `gap:${cut}` : parent);
+	const cut = spine[depth + context + 1];
+	spine.length = Math.min(spine.length, depth + context + 1);
+
+	// With too many to load, keep the newest and whatever the shown branches touch. The rest become gaps.
+	const wanted = new Set([...spine.slice(0, limit), ...touched, ...side.slice(0, limit), ...spine.slice(depth)]);
+	const commits = await readCommits(git, ['--no-walk=unsorted'], [...wanted], signal, true);
+	const gaps: Commit[] = [];
+	for (let i = 0; i < spine.length; i++) {
+		if (wanted.has(spine[i])) continue;
+		const start = i;
+		while (!wanted.has(spine[i])) i++;
+		gaps.push(gap(`gap:${spine[start]}`, [spine[i]], true, i - start));
 	}
-	return { commits, gaps, cut };
+	if (cut) gaps.push(gap(`gap:${cut}`, [], true));
+	return { commits, gaps, cut: side.length && side.some(hash => !next.get(hash)) ? undefined : cut };
 }
 
 /** Points every parent that isn't loaded at the gap that stands for it, so no line just stops. */
 function connect(commits: Commit[], gaps: Commit[], shallow: Set<string>): void {
 	const present = new Set(commits.map(commit => commit.hash));
 	const branchGap = gaps.find(item => !item.trunk);
-	const trunkGap = gaps.findLast(item => item.trunk);
-	const end = () => {
-		const item = gap('gap:end', [], true);
-		commits.push(item);
-		present.add(item.hash);
-		return item;
-	};
-	let last = trunkGap;
+	const end = gap('gap:end', [], true);
 	for (const commit of [...commits]) {
 		if (shallow.has(commit.hash) && !commit.parents.length) commit.parents = ['shallow'];
-		commit.parents = [...new Set(commit.parents.map(parent => {
+		const [first] = commit.parents;
+		// Work merged into trunk from elsewhere: not shown, but marked on the merge.
+		if (commit.trunk) commit.hidden = commit.parents.filter(parent => parent !== first && !present.has(parent)).length || undefined;
+		const parents = commit.parents.filter(parent => !commit.hidden || parent === first || present.has(parent));
+		commit.parents = [...new Set(parents.map(parent => {
 			if (present.has(parent)) return parent;
-			return (!commit.trunk && branchGap || (last ??= end())).hash;
+			if (present.has(`gap:${parent}`)) return `gap:${parent}`;
+			if (!commit.trunk && branchGap) return branchGap.hash;
+			if (commits.at(-1) !== end) commits.push(end);
+			return end.hash;
 		}))];
 	}
 }

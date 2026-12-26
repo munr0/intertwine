@@ -1,0 +1,229 @@
+:root {
+	--trunk: var(--vscode-descriptionForeground);
+	--selected: var(--vscode-charts-blue);
+	--purple: var(--vscode-charts-purple);
+	--orange: var(--vscode-charts-orange);
+	--green: var(--vscode-charts-green);
+	--red: var(--vscode-charts-red);
+	--yellow: var(--vscode-charts-yellow);
+	--background: var(--vscode-panel-background, var(--vscode-editor-background));
+	--faint: 0.4;
+}
+
+body {
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	color: var(--vscode-foreground);
+	font: var(--vscode-font-weight) var(--vscode-font-size)/1.4 var(--vscode-font-family);
+}
+
+[hidden] { display: none !important; }
+
+#intertwine {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+}
+
+header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 12px;
+}
+
+#note {
+	padding: 4px 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+#note:empty { display: none; }
+
+#empty {
+	margin: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+#scroll {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden auto;
+}
+
+#canvas { position: relative; }
+
+#lines {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+#edges path {
+	fill: none;
+	stroke: var(--line);
+	stroke-width: 2;
+}
+
+#edges .local { stroke-dasharray: 4 3; }
+#edges .remote { opacity: var(--faint); }
+
+.back { fill: var(--background); }
+
+.face {
+	fill: var(--line);
+	stroke: var(--line);
+	stroke-width: 1.5;
+}
+
+#dots .local .face {
+	fill: none;
+	/* Four dashes around a circle of radius 4.5. */
+	stroke-dasharray: 4.27 2.8;
+	stroke-width: 2;
+}
+
+#dots .remote .face, #dots .remote .stub { opacity: var(--faint); }
+#dots .head .back { stroke: var(--line); stroke-width: 1.5; }
+
+/* On a merge into trunk whose other side is hidden. */
+.stub {
+	display: none;
+	fill: none;
+	stroke: var(--line);
+	stroke-width: 2;
+}
+
+.hides .stub { display: inline; }
+
+.row {
+	position: absolute;
+	inset: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	box-sizing: border-box;
+	height: 24px;
+	padding: 0 12px 0 var(--graph);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.row:hover { background: var(--vscode-list-hoverBackground); }
+
+.row:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.row.gap { cursor: default; }
+.row.fold, .row.gap, .author, .others { color: var(--vscode-descriptionForeground); }
+/* Not descriptionForeground: in light themes that is as dark as the rest. */
+.row.remote .subject { color: color-mix(in srgb, var(--vscode-foreground) 72%, var(--background)); }
+
+.fold::before {
+	content: '▸';
+	width: 8px;
+}
+
+.fold[aria-expanded='true']::before { content: '▾'; }
+
+.subject, .branch, .author {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.subject {
+	flex: 1 1 0;
+	min-width: 45%;
+}
+
+.branch {
+	flex: 0 1 auto;
+	box-sizing: border-box;
+	max-width: min(30%, 200px);
+	padding: 0 6px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	font-size: 0.9em;
+}
+
+.head .branch { font-weight: 600; }
+
+.others { flex: none; font-size: 0.9em; }
+
+.author {
+	flex: 0 1 auto;
+	max-width: 25%;
+}
+
+@media (width < 480px) {
+	.author, .remote-name { font-size: 0; }
+
+	.author::after {
+		content: attr(data-initials);
+		font-size: var(--vscode-font-size);
+	}
+
+	.remote-name::after {
+		content: '…';
+		font-size: calc(var(--vscode-font-size) * 0.9);
+	}
+}
+
+#details {
+	position: fixed;
+	z-index: 1;
+	box-sizing: border-box;
+	max-width: min(560px, calc(100vw - 8px));
+	padding: 8px 10px;
+	overflow: hidden;
+	pointer-events: none;
+	color: var(--vscode-editorHoverWidget-foreground);
+	background: var(--vscode-editorHoverWidget-background);
+	border: 1px solid var(--vscode-editorHoverWidget-border);
+	border-radius: 4px;
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+#details.long {
+	overflow-y: auto;
+	pointer-events: auto;
+}
+
+.message {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+dl {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0 10px;
+	margin: 8px 0 0;
+}
+
+dt { color: var(--vscode-descriptionForeground); }
+
+dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.hash { font-family: var(--vscode-editor-font-family); }
+
+.vscode-high-contrast {
+	--trunk: var(--vscode-foreground);
+}
+
+.vscode-high-contrast #details { box-shadow: none; }
+
+.vscode-high-contrast .row:hover {
+	outline: 1px dashed var(--vscode-contrastActiveBorder);
+	outline-offset: -1px;
+}
+
+.vscode-high-contrast .row:focus-visible { outline: 1px solid var(--vscode-focusBorder); }

@@ -2,6 +2,7 @@
 // It never touches the user's own VS Code: every folder it uses is temporary, and it only stops the
 // process it started, by ID.
 
+import './browsers.ts';
 import { downloadAndUnzipVSCode } from '@vscode/test-electron';
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
@@ -54,6 +55,12 @@ const settings = {
 	'terminal.integrated.gpuAcceleration': 'off',
 };
 
+function writeSettings(profile: string, changes: Record<string, unknown> = {}): void {
+	const file = join(profile, 'user-data', 'User', 'settings.json');
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, JSON.stringify({ ...settings, ...changes }, null, 2));
+}
+
 async function freePort(): Promise<number> {
 	const server = createServer();
 	await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
@@ -89,11 +96,9 @@ export async function until<T>(what: string, check: () => Promise<T> | T, timeou
 }
 
 export async function start(options: LaunchOptions): Promise<Session> {
-	const executable = await downloadAndUnzipVSCode({ version: options.version ?? PINNED, cachePath: join(project, '.vscode-test') });
+	const executable = await downloadAndUnzipVSCode({ version: options.version ?? PINNED, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
 	const profile = options.profile ?? tempDir('profile');
-	const settingsFile = join(profile, 'user-data', 'User', 'settings.json');
-	mkdirSync(dirname(settingsFile), { recursive: true });
-	writeFileSync(settingsFile, JSON.stringify({ ...settings, ...options.settings }, null, 2));
+	writeSettings(profile, options.settings);
 
 	const port = await freePort();
 	const args = [
@@ -173,6 +178,11 @@ export class Window {
 		return new Window(session, browser, page);
 	}
 
+	/** Replaces the user settings, on top of the ones every window has. */
+	settings(changes: Record<string, unknown>): void {
+		writeSettings(this.session.profile, changes);
+	}
+
 	/** Sets the size of the page. Works however the real window is covered or placed. */
 	async resize(width: number, height: number): Promise<void> {
 		await this.page.setViewportSize({ width, height });
@@ -180,14 +190,20 @@ export class Window {
 
 	/** Runs a command by its exact name in the command palette. The top match can be a different one. */
 	async command(title: string): Promise<void> {
-		await this.page.keyboard.press('F1');
 		const input = this.page.locator('.quick-input-widget:visible input').first();
-		await input.waitFor();
-		await input.fill(`>${title}`);
 		const row = this.page.locator('.quick-input-list .monaco-list-row').filter({
 			has: this.page.locator('.label-name').getByText(title, { exact: true }),
-		});
-		await row.first().click();
+		}).first();
+		// Just after launch, the palette can open before the extension's commands are in it.
+		await until(`the command "${title}"`, async () => {
+			await this.page.keyboard.press('F1');
+			await input.waitFor();
+			await input.fill(`>${title}`);
+			if (await row.waitFor({ timeout: 2000 }).then(() => true, () => false)) return true;
+			await this.page.keyboard.press('Escape');
+			return false;
+		}, 20_000);
+		await row.click();
 	}
 
 	/** Types a command into the terminal that has focus last, opening one if needed. */
@@ -216,6 +232,18 @@ export class Window {
 			}
 			return undefined;
 		}, 30_000);
+	}
+
+	/**
+	 * Moves the pointer out of the graph. The debugging protocol hands each mouse move straight to the frame
+	 * under it, so the graph would never hear that a real pointer had left.
+	 */
+	async leaveGraph(): Promise<void> {
+		// Of the two iframes around the graph, the outer one has its own process, and so its own session.
+		const session = await this.page.context().newCDPSession((await this.graph()).parentFrame()!);
+		await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -50, y: -50 });
+		await session.detach();
+		await this.page.mouse.move(700, 300);
 	}
 
 	async screenshot(path: string): Promise<void> {

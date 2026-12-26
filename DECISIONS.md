@@ -37,3 +37,13 @@ One line each: what was chosen, and why.
 - "Trunk" in lane 0 is its first-parent line. Side branches already merged into trunk fold away with it, so repos that use merge commits don't fill the graph with finished work.
 - A stretch of 3 or more untouched trunk rows folds. The fold is named after its oldest commit, so it stays the same row as trunk grows.
 - A merge line runs down its parent's lane if that is free above it, else down a lane of its own. Lines to the same commit share one lane.
+
+## Graph view
+
+- Trunk shows only its first-parent line. With every merged pull request drawn, the `pulls` scenario was mostly other people's finished work, which is what section 2 sets out to avoid. Merge commits get a stub where the other side is hidden. Changed in SPEC section 2. It also made reading trunk simpler.
+- Row text is HTML over the SVG, not SVG text, for ellipses, real focus and `role="tree"`. Changed in SPEC section 12.
+- The webview is rebuilt when hidden (`retainContextWhenHidden` is off, as VS Code advises). Lanes and open folds are kept with `setState`.
+- Branch labels name the branches at a commit, and no more. A remote branch that is level with its local one is left to the hover details, because the commit's own style already says it is pushed.
+- Under 480 px wide, authors become initials and `origin/` becomes `…/`, so the subject keeps its room.
+- The details card lets the pointer through to the rows below, unless the message is too long to fit; then it can be entered and scrolled.
+- Screenshots are taken of the real page in headless Chromium, with theme colours captured from a real VS Code. They are exact and take seconds. The `ui-*` checks cover the real window.

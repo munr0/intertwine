@@ -1,1 +1,67 @@
-// Placeholder until the graph view exists.
+import type { FromWebview, Graph, ToWebview } from '../protocol.ts';
+import { layout, type LaneMemory } from '../core/layout.ts';
+import { Details } from './details.ts';
+import { byId } from './dom.ts';
+import { Scene } from './scene.ts';
+import './style.css';
+
+interface State {
+	/** Which branch the lanes were laid out for. */
+	branch?: string;
+	memory?: LaneMemory;
+	open: string[];
+}
+
+declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void; getState(): State | undefined; setState(state: State): void };
+
+const vscode = acquireVsCodeApi();
+const saved = vscode.getState();
+const open = new Set(saved?.open);
+let memory = saved?.memory;
+let branch = saved?.branch;
+let graph: Graph | undefined;
+
+const details = new Details(byId('details'), byId('scroll'));
+const scene = new Scene(byId('scroll'), {
+	activate(row) {
+		details.hide();
+		if (row.fold) {
+			if (!open.delete(row.id)) open.add(row.id);
+			draw();
+		} else if (row.commit && !row.commit.gap) {
+			vscode.postMessage({ type: 'open', hash: row.commit.hash });
+		}
+	},
+	point: (row, element, how) => row.commit && !row.commit.gap ? details.show(row.commit, graph!, element, how) : details.hide(),
+	leave: () => details.hide(),
+});
+
+function draw(): void {
+	if (!graph) return;
+	const selected = `${graph.root}\n${graph.head.branch ?? 'HEAD'}`;
+	// Another branch gets lane 1 now, so everything is laid out afresh.
+	if (selected !== branch) memory = undefined;
+	branch = selected;
+	const result = layout(graph, open, memory);
+	memory = result.memory;
+	details.hide();
+	scene.update(graph, result);
+	vscode.setState({ branch, memory, open: [...open] });
+}
+
+window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
+	graph = data.type === 'graph' ? data.graph : undefined;
+	byId('scroll').hidden = !graph;
+	byId('empty').hidden = !!graph;
+	if (data.type === 'empty') byId('empty').textContent = data.text;
+	byId('note').textContent = graph && !graph.trunk ? noTrunk(graph) : '';
+	draw();
+});
+
+function noTrunk({ badTrunk }: Graph): string {
+	return badTrunk
+		? `No branch is called “${badTrunk}”, so only your branch is shown. Check the setting intertwine.trunk.`
+		: 'No main branch found, so only your branch is shown. Name it in the setting intertwine.trunk.';
+}
+
+vscode.postMessage({ type: 'ready' });

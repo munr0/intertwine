@@ -1,0 +1,25 @@
+{
+	"body": "vscode-high-contrast-light vscode-high-contrast",
+	"variables": {
+		"--vscode-charts-blue": "#0063d3",
+		"--vscode-charts-green": "#374e06",
+		"--vscode-charts-orange": "#0f4a85",
+		"--vscode-charts-purple": "#652d90",
+		"--vscode-charts-red": "#b5200d",
+		"--vscode-charts-yellow": "#895503",
+		"--vscode-contrastActiveBorder": "#006bbd",
+		"--vscode-descriptionForeground": "rgba(41, 41, 41, 0.7)",
+		"--vscode-editor-background": "#ffffff",
+		"--vscode-editor-font-family": "Consolas, 'Courier New', monospace",
+		"--vscode-editorHoverWidget-background": "#ffffff",
+		"--vscode-editorHoverWidget-border": "#0f4a85",
+		"--vscode-editorHoverWidget-foreground": "#292929",
+		"--vscode-focusBorder": "#006bbd",
+		"--vscode-font-family": "\"Segoe WPC\", \"Segoe UI\", sans-serif",
+		"--vscode-font-size": "13px",
+		"--vscode-font-weight": "normal",
+		"--vscode-foreground": "#292929",
+		"--vscode-list-hoverBackground": "rgba(15, 74, 133, 0.1)",
+		"--vscode-panel-background": "#ffffff"
+	}
+}

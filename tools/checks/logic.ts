@@ -46,11 +46,15 @@ async function plain(dir: string, context: number, trunk: string | undefined, re
 			for (const parent of line.split(' ').slice(1)) if (!own.has(parent)) touched.add(parent);
 		}
 		if (await passes('merge-base', '--is-ancestor', 'HEAD', trunk)) touched.add((await list('rev-parse', 'HEAD'))[0]);
-		// How far down trunk's own line the oldest touched commit reaches.
+		// How far down trunk's own line the touched commits lead, each by its own first parents.
 		let depth = 0;
-		for (const hash of touched) depth = Math.max(depth, Number(await ask(dir, 'rev-list', '--first-parent', '--count', trunk, `^${hash}`)));
-		const cut = spine[depth + context + 1];
-		for (const hash of await list('rev-list', trunk, ...cut ? ['--not', cut] : [])) expected.add(hash);
+		for (const hash of touched) {
+			const line = await list('rev-list', '--first-parent', hash);
+			const end = line.findIndex(item => spine.includes(item));
+			for (const item of end < 0 ? line : line.slice(0, end)) expected.add(item);
+			if (end >= 0) depth = Math.max(depth, spine.indexOf(line[end]));
+		}
+		for (const hash of spine.slice(0, depth + context + 1)) expected.add(hash);
 	}
 	return {
 		trunk, shown, own, expected,
@@ -107,7 +111,10 @@ async function compare(dir: string, context: number, slow: boolean): Promise<voi
 		equal(commit.sync, answer.localOnly.has(commit.hash) ? 'local' : answer.remoteOnly.has(commit.hash) ? 'remote' : 'both', `sync state of ${id}`);
 		const real = parents ? [...new Set(parents.split(' '))] : [];
 		equal(commit.parents.filter(parent => !parent.startsWith('gap:')).sort(), real.filter(parent => answer.expected.has(parent)).sort(), `parents of ${id}`);
-		equal(commit.parents.some(parent => parent.startsWith('gap:')), real.some(parent => !answer.expected.has(parent)), `${id} says when a parent is cut off`);
+		const missing = real.filter(parent => !answer.expected.has(parent));
+		const firstCut = missing.includes(real[0]);
+		equal(commit.parents.filter(parent => parent.startsWith('gap:')).length, firstCut ? 1 : 0, `${id} says when its line is cut off`);
+		equal(commit.hidden ?? 0, missing.length - Number(firstCut), `${id} says how many merged parents are hidden`);
 	}
 	const row = new Map(graph.commits.map((commit, i) => [commit.hash, i]));
 	for (const commit of graph.commits) {

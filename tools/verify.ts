@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { availableParallelism, freemem } from 'node:os';
 import { join } from 'node:path';
+import { installBrowser } from './browsers.ts';
 import { project } from './vscode.ts';
 
 interface Part { name: string; command: string[]; window: boolean }
@@ -39,6 +40,7 @@ async function runAll(parts: Part[], limit: number): Promise<string[]> {
 }
 
 const start = performance.now();
+installBrowser();
 const only = process.argv.slice(2);
 const parts = readdirSync(join(project, 'tools', 'checks')).sort().map((file): Part => ({
 	name: file.replace('.ts', ''),
@@ -49,10 +51,12 @@ const parts = readdirSync(join(project, 'tools', 'checks')).sort().map((file): P
 const cores = availableParallelism();
 let failed = await runAll([npm('check-types'), npm('lint'), npm('build')], 3);
 if (!failed.length) {
-	failed = await runAll(parts.filter(part => !part.window), Math.max(2, Math.floor(cores / 2)));
-	// A VS Code window needs about 1.5 GB and two cores to feel like normal use.
-	const windows = Math.max(1, Math.min(4, Math.floor(cores / 4), Math.floor(freemem() / 1.5e9)));
-	failed.push(...await runAll(parts.filter(part => part.window), windows));
+	// Windows start alongside the rest, but few at once: each needs about 1.5 GB and two cores to feel like normal use.
+	const windows = Math.max(1, Math.min(3, Math.floor(cores / 4), Math.floor(freemem() / 3e9)));
+	failed = (await Promise.all([
+		runAll(parts.filter(part => !part.window), Math.max(2, Math.floor(cores / 4))),
+		runAll(parts.filter(part => part.window), windows),
+	])).flat();
 }
 
 console.log(failed.length ? `verify FAILED: ${failed.join(', ')}` : 'verify passed', `(${((performance.now() - start) / 1000).toFixed(0)} s)`);

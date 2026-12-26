@@ -17,6 +17,8 @@ export interface Commit {
 	sync: Sync;
 	/** Reachable from trunk. */
 	trunk: boolean;
+	/** How many merged parents aren't shown. Only on trunk, where merged side branches are finished work. */
+	hidden?: number;
 	/** Set when this isn't a commit, but stands for history that a limit cut off. */
 	gap?: { count?: number };
 }
@@ -55,3 +57,15 @@ export interface Graph {
 	/** The branch being rebased, while HEAD is detached. */
 	rebasing?: string;
 }
+
+/** Sent to the webview. */
+export type ToWebview =
+	| { type: 'graph'; graph: Graph }
+	/** Shown instead of a graph. */
+	| { type: 'empty'; text: string };
+
+/** Sent by the webview. */
+export type FromWebview =
+	| { type: 'ready' }
+	/** Open the changes of a commit. */
+	| { type: 'open'; hash: string };

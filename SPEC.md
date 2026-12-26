@@ -28,6 +28,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
   - someone branched off your work later
   - you rebased onto someone's unmerged work: you see what you share, plus what they have added since
 - **Mid-rebase:** the branch being rebased stays shown, although HEAD is detached. Its commits are still yours, and they are what the rewritten ones slide from.
+- **Trunk is its first-parent line.** Side branches already merged into trunk are finished work, so they are hidden like any other branch, unless a shown branch grew from one. A short stub marks merge commits whose other side is hidden.
 - Branches only. No tags or stashes.
 
 ## 3. How a commit looks
@@ -155,7 +156,7 @@ Small additions that clearly serve section 1 are welcome. New features are not: 
 
 - `src/core/`: all Git logic and layout, as a plain Node module with no VS Code imports. Also runs as a CLI that prints the graph as JSON.
 - `src/extension/`: the view, refresh triggers, fetch, focus mode and branch switching.
-- `src/webview/`: SVG drawn with d3's keyed `join` (enter, update, exit).
+- `src/webview/`: drawn with d3's keyed `join` (enter, update, exit). Lines and dots are SVG; the text of each row is HTML, which gives ellipses, keyboard focus and screen reader support.
 - `src/protocol.ts`: types shared by all three.
 - `tools/`: test repo generator, `drive` and `verify`.
 
@@ -166,7 +167,7 @@ Small additions that clearly serve section 1 are welcome. New features are not: 
 | Related test | `git merge-base --all <ref> HEAD`, then `git merge-base --is-ancestor <base> <trunk>`: any failure means related |
 | Local-only set | `git rev-list --branches HEAD --not --remotes` |
 | Remote-only set | `git rev-list --remotes --not --branches HEAD` |
-| Commit list | `git log --topo-order`, NUL-separated, with the full message, over HEAD, trunk and related refs |
+| Commit list | `git log --topo-order`, NUL-separated, with the full message, over HEAD and related refs, not trunk; then `git rev-list --first-parent` for trunk |
 | Worktrees | `git worktree list --porcelain` |
 | Rebase matching | `git patch-id --stable`, fed from `git log -p` for unmatched commits only |
 
