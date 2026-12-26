@@ -75,6 +75,7 @@ check('the keybinding opens focus mode and brings back exactly what was there', 
 	for (const before of [{ sideBar: true, auxiliaryBar: true }, { sideBar: true, auxiliaryBar: false }, { sideBar: false, auxiliaryBar: true }, { sideBar: false, auxiliaryBar: false }]) {
 		for (const panel of [true, false]) {
 			for (const [part, visible] of Object.entries({ ...before, panel })) await set(part as keyof typeof before, visible);
+			await settled();
 			await page.keyboard.press('Control+Alt+G');
 			await shows('focus mode', inFocus);
 			await graphHasFocus();

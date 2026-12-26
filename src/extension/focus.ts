@@ -82,6 +82,10 @@ export class FocusMode implements vscode.Disposable {
 		await run('workbench.action.closeAuxiliaryBar');
 		await run(`${GraphView.id}.focus`);
 		if (!maximized) await run('workbench.action.toggleMaximizedPanel');
+		if (panel) return;
+		// In older versions, a Terminal that comes into view with the panel takes the focus, a moment later.
+		await new Promise(resolve => setTimeout(resolve, 250));
+		await run(`${GraphView.id}.focus`);
 	}
 
 	private async leave(): Promise<void> {

@@ -13,6 +13,8 @@ import { chromium, type Browser, type Frame, type Page } from 'playwright';
 import { gitEnv, removeTemp, tempDir } from './repo.ts';
 
 export const PINNED = '1.151.1';
+/** The oldest version that `engines` in package.json allows. */
+export const OLDEST = '1.93.1';
 export const project = resolve(import.meta.dirname, '..');
 
 export interface LaunchOptions {
@@ -96,7 +98,7 @@ export async function until<T>(what: string, check: () => Promise<T> | T, timeou
 }
 
 export async function start(options: LaunchOptions): Promise<Session> {
-	const executable = await downloadAndUnzipVSCode({ version: options.version ?? PINNED, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
+	const executable = await downloadAndUnzipVSCode({ version: options.version ?? process.env.VSCODE_VERSION ?? PINNED, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
 	const profile = options.profile ?? tempDir('profile');
 	writeSettings(profile, options.settings);
 
@@ -170,7 +172,7 @@ export class Window {
 	static async attach(session: Session): Promise<Window> {
 		return until('the workbench', async () => {
 			// A window that opens after connecting isn't always noticed, so connect again until one is there.
-			const browser = await chromium.connectOverCDP(`http://127.0.0.1:${session.port}`);
+			const browser = await chromium.connectOverCDP(`http://127.0.0.1:${session.port}`, { timeout: 8000 });
 			for (const page of browser.contexts().flatMap(context => context.pages())) {
 				if (!await page.locator('.monaco-workbench .statusbar').count()) continue;
 				page.setDefaultTimeout(10_000);
@@ -208,7 +210,7 @@ export class Window {
 
 	/** Runs a command by its exact name in the command palette. The top match can be a different one. */
 	async command(title: string): Promise<void> {
-		const input = this.page.locator('.quick-input-widget:visible input').first();
+		const input = this.page.locator('.quick-input-widget:visible .quick-input-box input').first();
 		const row = this.page.locator('.quick-input-list .monaco-list-row').filter({
 			has: this.page.locator('.label-name').getByText(title, { exact: true }),
 		}).first();
@@ -234,7 +236,7 @@ export class Window {
 	/** Opens a terminal in a folder of a multi-root workspace. */
 	async newTerminal(folder: string): Promise<void> {
 		await this.page.keyboard.press('F1');
-		await this.page.locator('.quick-input-widget:visible input').first().fill('>Terminal: Create New Terminal');
+		await this.page.locator('.quick-input-widget:visible .quick-input-box input').first().fill('>Terminal: Create New Terminal');
 		await this.page.locator('.quick-input-list .monaco-list-row').first().click();
 		await this.page.locator('.quick-input-list .monaco-list-row', { hasText: basename(folder) }).last().click();
 		await this.promptReady();
