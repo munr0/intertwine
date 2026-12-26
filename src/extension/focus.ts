@@ -2,12 +2,17 @@ import * as vscode from 'vscode';
 import type { FromWebview } from '../protocol.ts';
 import { GraphView } from './view.ts';
 
-/** What is on screen before a toggle. VS Code only tells `when` clauses, so keybindings and menus pass it in. */
+/**
+ * What is on screen before a toggle. VS Code only tells `when` clauses, so keybindings and menus pass it in.
+ * What they leave out is worked out from how the graph changes size.
+ */
 export interface Around {
 	sideBar?: boolean;
 	auxiliaryBar?: boolean;
 	panel?: boolean;
 	maximized?: boolean;
+	/** The keyboard is in the Terminal. */
+	typing?: boolean;
 }
 
 const run = (command: string, ...args: unknown[]) => vscode.commands.executeCommand(command, ...args);
@@ -23,8 +28,12 @@ interface Closed {
 	auxiliaryBar: boolean;
 	/** The panel was closed, so close it again. */
 	panel: boolean;
+	/** It was maximized already, so leave it so. */
+	maximized: boolean;
 	/** The panel showed the Terminal instead of the graph. */
 	terminal: boolean;
+	/** The keyboard was in the Terminal. `undefined` when that isn't known. */
+	typing?: boolean;
 	/** The most of the window's height that the graph has had since. */
 	tallest: number;
 }
@@ -47,8 +56,10 @@ export class FocusMode implements vscode.Disposable {
 	private readonly subscriptions: vscode.Disposable[];
 	/** What to bring back when leaving. `undefined` when not in focus mode. */
 	private closed?: Closed;
-	/** How much of the window's height the graph has. */
-	private height = 0;
+	/** The latest from the graph. */
+	private size = { width: 0, height: 0, share: 0 };
+	private focused = false;
+	private blurred = 0;
 	private busy: Promise<unknown> = Promise.resolve();
 
 	constructor(view: GraphView, context: vscode.ExtensionContext) {
@@ -80,25 +91,34 @@ export class FocusMode implements vscode.Disposable {
 
 	/** For the status bar button, which knows nothing of what is around it. Opening an editor shrinks the panel again. */
 	private seemsMaximized(): boolean {
-		return !!this.closed && this.view.visible && this.height > this.closed.tallest * 0.85;
+		return !!this.closed && this.view.visible && this.size.share > this.closed.tallest * 0.85;
 	}
 
-	private async enter({ sideBar = true, auxiliaryBar = false, panel = true }: Around, maximized: boolean): Promise<void> {
+	private async enter(around: Around, maximized: boolean): Promise<void> {
+		const { panel = true } = around;
 		// Coming back after opening a commit: still bring back what was closed the first time.
 		const { closed } = this;
 		const { visible } = this.view;
+		if (around.sideBar === undefined || around.auxiliaryBar === undefined) {
+			// The graph has to be there to be measured.
+			if (!visible) this.size.width = 0;
+			await run(`${GraphView.id}.focus`);
+			await until(() => this.size.width > 0, 3000);
+		}
+		const sideBar = await this.close('workbench.action.closeSidebar', around.sideBar);
+		const auxiliaryBar = await this.close('workbench.action.closeAuxiliaryBar', around.auxiliaryBar);
+		await run(`${GraphView.id}.focus`);
+		const already = maximized || !await this.maximize(around.maximized !== undefined);
 		await this.remember({
 			sideBar: sideBar || !!closed?.sideBar,
 			auxiliaryBar: auxiliaryBar || !!closed?.auxiliaryBar,
 			panel: closed ? closed.panel : !panel,
+			maximized: closed ? closed.maximized : already,
 			// VS Code doesn't say which tab of the panel was open, but it is nearly always this one.
 			terminal: closed ? closed.terminal : panel && !visible && !!vscode.window.activeTerminal,
-			tallest: 0,
+			typing: closed ? closed.typing : around.typing,
+			tallest: this.size.share,
 		});
-		await run('workbench.action.closeSidebar');
-		await run('workbench.action.closeAuxiliaryBar');
-		await run(`${GraphView.id}.focus`);
-		if (!maximized) await run('workbench.action.toggleMaximizedPanel');
 		if (panel && visible) return;
 		// In older versions, the Terminal takes the focus a moment later if it comes into view with the panel, or has just left it.
 		await new Promise(resolve => setTimeout(resolve, 250));
@@ -106,14 +126,61 @@ export class FocusMode implements vscode.Disposable {
 	}
 
 	private async leave(): Promise<void> {
-		const { sideBar, auxiliaryBar, panel, terminal } = this.closed!;
+		const { sideBar, auxiliaryBar, panel, maximized, terminal, typing } = this.closed!;
+		// A click on the button takes the focus from the graph just before this.
+		const inGraph = this.focused || Date.now() - this.blurred < 1000;
 		await this.remember(undefined);
+		if (!maximized) await this.unmaximize();
+		if (auxiliaryBar) await this.open('workbench.action.toggleAuxiliaryBar');
+		if (sideBar) await this.open('workbench.action.toggleSidebarVisibility');
+		if (panel) {
+			await run('workbench.action.closePanel');
+			await run('workbench.action.focusActiveEditorGroup');
+		} else if (terminal || inGraph && typing) {
+			await run('workbench.action.terminal.focus');
+		} else if (inGraph) {
+			// Never into a file unless that is where it came from: the next thing typed may be a Git command.
+			await run(typing === false && !maximized ? 'workbench.action.focusActiveEditorGroup' : `${GraphView.id}.focus`);
+		} else if (vscode.window.activeTerminal) {
+			// It was in the Terminal beside the graph. A click on the button has taken it from there.
+			await run('workbench.action.terminal.focus');
+			// Unless they aren't side by side after all, and this has covered the graph.
+			if (await until(() => !this.view.visible, 100)) await run(`${GraphView.id}.focus`);
+		}
+	}
+
+	/** Closes a side bar, and says whether it was open: the graph gets wider then. */
+	private async close(command: string, known: boolean | undefined): Promise<boolean> {
+		const { width } = this.size;
+		await run(command);
+		return known ?? await until(() => this.size.width > width + 2, 300);
+	}
+
+	/** Opens a side bar by its toggle, which leaves the focus alone. If it was open by now, that closes it, so do it again. */
+	private async open(toggle: string): Promise<void> {
+		const { width } = this.size;
+		await run(toggle);
+		await until(() => Math.abs(this.size.width - width) > 2, 300);
+		if (this.size.width > width + 2) await run(toggle);
+	}
+
+	/** In older versions, just opening the command palette can do this already, and then the toggle does the opposite. */
+	private async unmaximize(): Promise<void> {
+		const { height } = this.size;
 		await run('workbench.action.toggleMaximizedPanel');
-		// Focusing a side bar opens it, and does nothing worse if it is open already.
-		if (auxiliaryBar) await run('workbench.action.focusAuxiliaryBar');
-		if (sideBar) await run('workbench.action.focusSideBar');
-		if (panel) await run('workbench.action.closePanel');
-		await run(terminal ? 'workbench.action.terminal.focus' : 'workbench.action.focusActiveEditorGroup');
+		await until(() => Math.abs(this.size.height - height) > 2, 500);
+		if (this.size.height > height) await run('workbench.action.toggleMaximizedPanel');
+	}
+
+	/** Maximizes the panel, and says whether it wasn't before. If it was, the toggle makes it smaller. */
+	private async maximize(sure: boolean): Promise<boolean> {
+		const { height } = this.size;
+		await run('workbench.action.toggleMaximizedPanel');
+		if (sure) return true;
+		await until(() => Math.abs(this.size.height - height) > 2, 500);
+		if (this.size.height >= height) return true;
+		await run('workbench.action.toggleMaximizedPanel');
+		return false;
 	}
 
 	private async remember(closed: Closed | undefined): Promise<void> {
@@ -123,8 +190,11 @@ export class FocusMode implements vscode.Disposable {
 
 	private async hear(message: FromWebview): Promise<void> {
 		if (message.type === 'size') {
-			this.height = message.share;
+			this.size = message;
 			if (this.closed && message.share > this.closed.tallest) await this.remember({ ...this.closed, tallest: message.share });
+		} else if (message.type === 'focus') {
+			this.focused = message.here;
+			if (!message.here) this.blurred = Date.now();
 		} else if (message.type === 'ready' && !this.context.globalState.get(answered)) {
 			// In the graph, not as a notification: those can go straight to the bell menu, unseen.
 			this.view.tell({ type: 'offer' });
@@ -137,6 +207,12 @@ export class FocusMode implements vscode.Disposable {
 	dispose(): void {
 		for (const subscription of this.subscriptions) subscription.dispose();
 	}
+}
+
+/** Waits for something the graph will report, and says whether it did in time. */
+async function until(done: () => boolean, longest: number): Promise<boolean> {
+	for (const start = Date.now(); !done(); await new Promise(resolve => setTimeout(resolve, 15))) if (Date.now() - start > longest) return false;
+	return true;
 }
 
 async function moveTerminal(): Promise<void> {

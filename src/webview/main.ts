@@ -110,5 +110,9 @@ function noTrunk({ badTrunk }: Graph): [note: string, more: string] {
 	];
 }
 
-new ResizeObserver(() => vscode.postMessage({ type: 'size', share: window.innerHeight / window.outerHeight })).observe(document.documentElement);
+const tellSize = () => vscode.postMessage({ type: 'size', width: innerWidth, height: innerHeight, share: innerHeight / outerHeight });
+window.addEventListener('resize', tellSize);
+tellSize();
+for (const [event, here] of [['focus', true], ['blur', false]] as const) window.addEventListener(event, () => vscode.postMessage({ type: 'focus', here }));
+if (document.hasFocus()) vscode.postMessage({ type: 'focus', here: true });
 vscode.postMessage({ type: 'ready' });

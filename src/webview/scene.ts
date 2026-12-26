@@ -321,7 +321,8 @@ export class Scene {
 		this.rows.selectAll<HTMLElement, Item>('.row').each((item, i, all) => {
 			if (!moved.has(item)) return;
 			all[i].style.transform = `translateY(${item.at.now.y - ROW / 2}px)`;
-			all[i].style.opacity = String(item.at.now.shown);
+			// Old text is gone before new text appears, so the two are never read on top of each other.
+			all[i].style.opacity = String(Math.max(0, item.at.now.shown * 2 - 1));
 		});
 	}
 

@@ -90,8 +90,10 @@ export type FromWebview =
 	| { type: 'ready' }
 	/** The answer to the offer. */
 	| { type: 'terminal'; move: boolean }
-	/** How much of the window's height the graph has, from 0 to 1. */
-	| { type: 'size'; share: number }
+	/** The size of the view, whenever it changes. `share` is how much of the window's height it has, from 0 to 1. */
+	| { type: 'size'; width: number; height: number; share: number }
+	/** The keyboard came to the graph, or left it. */
+	| { type: 'focus'; here: boolean }
 	/** Open the repo that the last message named, in VS Code. */
 	| { type: 'open-repo' }
 	/** Open the changes of a commit. `stay` keeps the focus in the graph. */

@@ -56,6 +56,8 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | A webview view in the bottom panel, beside the Terminal | Done | `ui-view` "the graph is a view in the bottom panel" |
 | Focus mode focuses the graph, hides both side bars, maximizes; again reverses each step; tabs are untouched | Done | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there" |
 | It still does after the window was reloaded | Done | `ui-focus` "focus mode outlives a reload of the window" |
+| It works out what was open whatever started it, and leaves a maximized panel so | Done | `ui-focus` "the command palette, the view button and the status bar button do the same", `ui-focus` "a panel that was maximized already is left so, and the side bars come back" |
+| It never moves the keyboard from the Terminal into a file | Done | `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
 | `Ctrl+Alt+G` | Done | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there" |
 | `Cmd+Alt+G` on macOS | Done, never pressed on a Mac | `documents` "every keybinding has its macOS form" |
 | Status bar button, title bar button, command palette | Done | `ui-focus` "the command palette, the view button and the status bar button do the same" |
@@ -76,7 +78,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 |-|-|-|
 | Clicking opens the multi-file diff | Done | `ui-view` "clicking a commit opens its changes in the multi-file diff" |
 | Enter does too, and Space does without leaving the graph | Done | `ui-view` "the arrow keys and Enter work as soon as the view has focus", `ui-view` "Space opens a commit and leaves the keyboard in the graph" |
-| Hovering shows hash, author, date and full message | Done | `picture-page` "hovering shows the details, and they never stay behind", `ui-view` "hovering shows the details in a real window" |
+| Hovering shows hash, author, date and full message; only a long message is cut | Done | `picture-page` "ordinary details fit beside a terminal in a panel of the usual size", `picture-page` "hovering shows the details, and they never stay behind", `ui-view` "hovering shows the details in a real window" |
 | Details go away after a click and never get stuck | Done | `picture-page` "hovering shows the details, and they never stay behind", `picture-page` "a very long message can be read to its end, and never blocks the rows below", `picture-page` "rows that move under a pointer that is still do not open details" |
 | Everything works from the keyboard | Done | `picture-page` "everything works from the keyboard", `ui-view` "the arrow keys and Enter work as soon as the view has focus" |
 
@@ -100,6 +102,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Fetch: faint commits grow off the shared one | Done | `motion` "fetch: faint commits grow off the shared commit", `timed-motion` "commit, push and fetch are animated in a real window" |
 | Rebase and amend: matched commits slide | Done | `motion` "rebase: every commit slides to its new place, and its line follows", `motion` "amend: the commit stays where it is and changes its text", `timed-motion` "a rebase slides every commit to its new place in a real window", `timed-motion` "a slow rebase is one movement too, not a show of its steps" |
 | Reset, drop and squash: unmatched commits fade | Done | `motion` "reset: the commits that are gone fade out where they were", `motion` "drop and reorder: the dropped commit fades, and the rest slide", `motion` "squash: one commit is left, and the others fade into nothing" |
+| Old text never lies over new text | Done | `motion` "switching to another branch never puts old text over new" |
 | Rows, dots and lines move together | Done | `motion` "rebase: every commit slides to its new place, and its line follows" (every frame) |
 | A change mid-animation goes on smoothly | Done | `motion` "a change in the middle of another goes on from where things are" |
 | Reduced motion applies changes at once | Done | `motion` "with reduced motion, changes apply at once" |

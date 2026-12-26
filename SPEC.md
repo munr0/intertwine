@@ -59,7 +59,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
 One toggle turns VS Code into graph + Git terminal without touching any open editor tabs.
 
 - The graph is a webview view in a **bottom-panel** container (`viewsContainers.panel`), side by side with the Terminal.
-- **Toggle Focus Mode** focuses the graph, hides both sidebars and maximizes the panel. Running it again reverses each step, even after the window was reloaded. Editor tabs are never closed or moved.
+- **Toggle Focus Mode** focuses the graph, hides both sidebars and maximizes the panel. Running it again reverses each step, even after the window was reloaded. It never moves the keyboard from the Terminal into a file. Editor tabs are never closed or moved.
 - Triggers: a keybinding (`Ctrl+Alt+G`, `Cmd+Alt+G` on macOS), a status bar button, a button in the view's title bar, and the command palette.
 - On first use, offer to put the Terminal beside the graph in one click. Never rearrange the user's layout without asking.
 
@@ -75,7 +75,7 @@ A dropdown at the top left of the graph lists local branches, most recently comm
 ## 7. Interaction
 
 - Clicking a commit opens its changes in VS Code's built-in multi-file diff. As in VS Code's own lists, Enter does too, and Space does so without leaving the graph.
-- Hovering shows hash, author, date and full message. The details go away after a click and never get stuck over other rows.
+- Hovering shows hash, author, date and full message. If there isn't room for all of it, only the message is cut, and it can be scrolled. The details go away after a click and never get stuck over other rows.
 - Everything works from the keyboard.
 
 ## 8. Live updates
@@ -96,7 +96,7 @@ The graph updates within 1 second of a Git command finishing in the terminal.
 | rebase, amend | rewritten commits get new hashes | matched commits slide to their new positions |
 | reset, drop, squash | commits disappear | unmatched commits fade out |
 
-- Rows, dots and lines move together.
+- Rows, dots and lines move together. Text that goes is gone before text that comes appears.
 - A change that arrives mid-animation continues smoothly from where things are.
 - With reduced motion turned on, changes apply instantly.
 

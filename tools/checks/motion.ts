@@ -25,7 +25,8 @@ const near = (a: number, b: number, by = 0.02) => Math.abs(a - b) <= by;
 function assertTogether(sample: Sample): void {
 	for (const [id, dot] of Object.entries(sample.dots)) {
 		assert(near(sample.rows[id].y, dot.y), `the row of ${id.slice(0, 9)} is at ${sample.rows[id].y}, and its dot at ${dot.y}`);
-		assert(near(sample.rows[id].opacity, dot.scale), `the row and dot of ${id.slice(0, 9)} don't appear together`);
+		// Text comes in the second half of its dot's way in, and goes in the first half of its way out.
+		assert(near(sample.rows[id].opacity, Math.max(0, dot.scale * 2 - 1), 0.04), `the row and dot of ${id.slice(0, 9)} don't appear together`);
 	}
 	for (const line of sample.lines) {
 		const from = sample.dots[line.from];
@@ -156,6 +157,25 @@ check('reset: the commits that are gone fade out where they were', async () => {
 		assert(!samples.at(-1)!.dots[hash] && !samples.at(-1)!.rows[hash], 'and then be gone');
 	}
 	assertOthersCalm(before, samples);
+});
+
+check('switching to another branch never puts old text over new', async () => {
+	const { dir } = build('conflict');
+	const before = (await graphOf(dir))!;
+	git(dir, 'switch', '-q', before.head.branch === 'green' ? 'blue' : 'green');
+	const after = (await graphOf(dir))!;
+	await page.show(before);
+	const [first, samples] = [await page.sample(), await play(page, after)];
+	const last = samples.at(-1)!;
+	const seen = { old: 0, new: 0 };
+	for (const { rows } of samples) {
+		const old = Object.keys(rows).filter(id => !last.rows[id] && rows[id].opacity > 0.01);
+		const fresh = Object.keys(rows).filter(id => !first.rows[id] && rows[id].opacity > 0.01);
+		seen.old += old.length;
+		seen.new += fresh.length;
+		assert(!old.length || !fresh.length, `${old.length} old rows and ${fresh.length} new ones can be read at once`);
+	}
+	assert(seen.old && seen.new, 'nothing came or went, so this shows nothing');
 });
 
 check('a change in the middle of another goes on from where things are', async () => {

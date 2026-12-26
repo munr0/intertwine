@@ -236,7 +236,7 @@ check('a very long message can be read to its end, and never blocks the rows bel
 	const card = page.locator('#details');
 	const shows = (name: string) => page.waitForFunction(hash => { const card = document.getElementById('details')!; return !card.hidden && card.textContent.includes(hash); }, hash(name));
 	const middle = async (name: string) => { const box = (await row(name).boundingBox())!; return [box.x + 150, box.y + box.height / 2] as const; };
-	const atEnd = () => card.evaluate(card => card.scrollTop + card.clientHeight >= card.scrollHeight - 1);
+	const atEnd = () => card.evaluate(card => [card.querySelector('.message')!, card].every(part => part.scrollTop + part.clientHeight >= part.scrollHeight - 1));
 
 	await page.mouse.move(...await middle('F3'));
 	await shows('F3');
@@ -275,9 +275,14 @@ check('ordinary details fit beside a terminal in a panel of the usual size', asy
 		await row.hover();
 		await page.locator('#details').waitFor();
 		if (await page.locator('#details.long').count()) cut.push(await row.locator('.subject').innerText());
+		const hidden = await page.locator('#details .facts').evaluateAll(facts => facts.filter(fact => {
+			const [box, card] = [fact.getBoundingClientRect(), fact.parentElement!.getBoundingClientRect()];
+			return box.top < Math.max(card.top, 0) || box.bottom > Math.min(card.bottom, innerHeight);
+		}).map(fact => fact.textContent));
+		equal(hidden, [], `facts out of view, for ${await row.locator('.subject').innerText()}`);
 		await page.keyboard.press('Escape');
 	}
-	// A subject, a blank line and two more lines are already a lot for a card in 190 pixels.
+	// A subject, a blank line and two more lines are already a lot for a card in 190 pixels. Only the message gives way.
 	equal(cut.filter(subject => subject !== 'Validate email'), [], 'commits whose details were cut off');
 	await page.close();
 });

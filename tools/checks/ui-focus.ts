@@ -21,11 +21,11 @@ const shows = (what: string, wanted: Partial<Parts>, where = window) => until(wh
 });
 const tabs = () => page.locator('.tabs-container .tab .label-name').allInnerTexts();
 /**
- * Waits for the layout and the tabs to stay the same for half a second. While an editor is still opening or
+ * Waits for the layout, the tabs and the focus to stay the same for half a second. While an editor is still opening or
  * closing, VS Code un-maximizes the panel by itself; no person presses a key that soon.
  */
 async function settled(): Promise<void> {
-	const look = async () => JSON.stringify([await parts(window), await tabs(), await page.title()]);
+	const look = async () => JSON.stringify([await parts(window), await tabs(), await page.title(), await page.evaluate(() => document.activeElement?.className)]);
 	let last = await look();
 	let since = Date.now();
 	await until('the window to settle', async () => {
@@ -50,6 +50,13 @@ async function set(part: 'sideBar' | 'auxiliaryBar' | 'panel', visible: boolean,
 	if ((await parts(where))[part] === visible) return;
 	await where.command({ sideBar: 'View: Toggle Primary Side Bar Visibility', auxiliaryBar: 'View: Toggle Secondary Side Bar Visibility', panel: 'View: Toggle Panel Visibility' }[part]);
 	await shows(`${part} to be ${visible ? 'open' : 'closed'}`, { [part]: visible }, where);
+}
+
+/** By its button. In the oldest version, the palette can undo a maximized panel just by opening. */
+async function maximize(maximized: boolean): Promise<void> {
+	await page.locator('.part.panel .title').locator('[aria-label^="Maximize Panel"], [aria-label^="Restore Panel"]').click();
+	await shows(`the panel to be ${maximized ? '' : 'un'}maximized`, { maximized });
+	await settled();
 }
 
 check('the first time, it offers to put the Terminal beside the graph, and changes nothing until then', async () => {
@@ -82,6 +89,7 @@ check('the keybinding opens focus mode and brings back exactly what was there', 
 			await page.keyboard.press('Control+Alt+G');
 			await shows(`the layout to come back: ${JSON.stringify({ ...before, panel })}`, { ...before, panel, editor: true, maximized: false });
 			equal(await tabs(), ['T1.txt'], 'editor tabs');
+			await settled();
 		}
 	}
 });
@@ -123,17 +131,71 @@ check('the command palette, the view button and the status bar button do the sam
 		'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click(),
 	};
 	for (const [name, press] of Object.entries(triggers)) {
-		// The status bar can't tell what is open. It assumes the usual: only the primary side bar.
-		for (const before of [{ sideBar: true, auxiliaryBar: false }, ...name === 'status bar' ? [] : [{ sideBar: false, auxiliaryBar: true }]]) {
+		// Nothing tells the status bar button what is open. It finds out from how the graph changes size.
+		for (const before of [{ sideBar: true, auxiliaryBar: false }, { sideBar: false, auxiliaryBar: true }, ...name === 'status bar' ? [{ sideBar: true, auxiliaryBar: true }, { sideBar: false, auxiliaryBar: false }] : []]) {
 			for (const [part, visible] of Object.entries(before)) await set(part as keyof typeof before, visible);
 			await showGraph(window);
 			await press();
 			await shows(`focus mode by ${name}`, inFocus);
+			await settled();
 			await press();
 			await shows(`the layout to come back by ${name}`, { ...before, panel: true, editor: true, maximized: false });
 			equal(await tabs(), ['T1.txt'], 'editor tabs');
+			await settled();
 		}
 	}
+});
+
+check('a panel that was maximized already is left so, and the side bars come back', async () => {
+	const triggers = { keybinding: () => page.keyboard.press('Control+Alt+G'), 'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click() };
+	for (const [name, press] of Object.entries(triggers)) {
+		const before = { sideBar: false, auxiliaryBar: true };
+		for (const [part, visible] of Object.entries(before)) await set(part as keyof typeof before, visible);
+		await showGraph(window);
+		await maximize(true);
+		await shows('the maximized panel', { ...before, maximized: true });
+		await settled();
+		await press();
+		await shows(`focus mode by ${name}`, inFocus);
+		await settled();
+		await press();
+		await shows(`the layout to come back by ${name}`, { ...before, panel: true, editor: false, maximized: true });
+		await settled();
+		await maximize(false);
+	}
+});
+
+check('leaving never moves the keyboard from the Terminal into a file', async () => {
+	await openFile();
+	const typing = () => page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper'));
+	const triggers = { keybinding: () => page.keyboard.press('Control+Alt+G'), 'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click() };
+	for (const [name, press] of Object.entries(triggers)) {
+		for (const during of ['graph', 'terminal']) {
+			await set('sideBar', true);
+			await set('auxiliaryBar', true);
+			await showGraph(window);
+			await page.locator('.terminal-wrapper.active').click();
+			await until('focus in the Terminal', typing);
+			await settled();
+			await press();
+			await shows('focus mode', inFocus);
+			await graphHasFocus();
+			if (during === 'terminal') {
+				await page.locator('.terminal-wrapper.active').click();
+				await until('focus in the Terminal, by a click', typing);
+				// Longer than it takes to click a button right after leaving the graph.
+				await new Promise(resolve => setTimeout(resolve, 1200));
+			}
+			await settled();
+			await press();
+			await shows('the layout to come back', { sideBar: true, auxiliaryBar: true, editor: true, maximized: false });
+			await settled();
+			// Only the keybinding knows that it began in the Terminal. The button leaves the keyboard in the graph then.
+			if (name === 'keybinding' || during === 'terminal') assert(await typing(), `${name}, from the ${during}: the keyboard isn't in the Terminal`);
+			else await graphHasFocus();
+		}
+	}
+	equal(await page.locator('.tab.dirty').count(), 0, 'changed files');
 });
 
 check('opening a commit from focus mode shows the diff, and the next press returns to the graph', async () => {

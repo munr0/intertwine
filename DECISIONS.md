@@ -63,10 +63,10 @@ One line each: what was chosen, and why.
 
 ## Focus mode
 
-- What is open is passed in by `when` clauses, as SPEC suggests, for menus too: a menu can't pass arguments, so the palette and the view button use hidden variants of the command, all called **Toggle Focus Mode**. Only the status bar button has to assume: primary side bar open, secondary closed.
+- What is open is passed in by `when` clauses, as SPEC suggests, for menus too: a menu can't pass arguments, so the palette and the view button use hidden variants of the command, all called **Toggle Focus Mode**. The status bar button can't use either, so it measures: closing a side bar makes the graph wider, and maximizing makes it taller.
 - The panel is also closed again on leaving, if it was closed before, since "reverses each step" should mean that.
 - Opening a commit from focus mode shrinks the panel, because VS Code always shows an opened editor. The next press goes back to the full graph instead of leaving, and leaving still restores the original side bars.
-- The status bar button works out whether the panel is still maximized from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
+- The status bar button works out whether it is still in focus mode from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
 - The offer to move the Terminal is a bar at the top of the graph, until it is answered. It began as a notification, but VS Code sometimes sends those straight to the bell menu, unseen. **Put the Terminal Beside the Graph** in the palette does it later.
 - `vscode.moveViews` works in 1.151.1 too. If it fails, a message explains **View: Move View** and offers to run it.
 
@@ -104,7 +104,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 33 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 37 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -145,3 +145,14 @@ Round 3 compared about 100 steps, and 44 rounds of random operations, with plain
 - **Right-clicking showed Cut, Copy and Paste**, which do nothing here. The menu is gone.
 - Not changed: **your own `origin/` branch disappears after you rebase all of it**, with anything a teammate has pushed there since. It follows from the rule in section 2, and showing it would put two copies of every commit on screen instead of sliding the old ones to their new place. Worth a second look.
 - Not changed: in focus mode, running **Focus on Graph View** from the palette while the graph already has the focus puts it in the Terminal. VS Code does this when the palette closes over a maximized panel, and none of this extension's code runs.
+
+Round 4 made about 265 comparisons with plain Git, and found nothing false. It found two serious problems, both in focus mode, and six smaller things.
+
+- **The status bar button didn't bring back the secondary side bar**, and could open one that had been closed. It measures what was open now, instead of assuming.
+- **Leaving focus mode moved the keyboard from the Terminal into the open file**, so the next Git command was typed into it. The keyboard stays in the Terminal now, and never goes to a file unless it came from there.
+- **A panel that was maximized already** wasn't left so, and lost its side bars. Both are right now.
+- **Details of a commit with a long message hid the author, date and hash.** Those stay in view now, and only the message scrolls.
+- **Switching branches put old text over new for a moment.** Old text is gone before new text appears. Dots still grow and shrink all the way, so nothing moves apart.
+- **A negative `intertwine.trunkContext`** cut the graph in two. It counts as 0 now.
+- Not changed: leaving focus mode shows **the Terminal tab, or the graph if there is no terminal, even if the panel showed Problems before**. VS Code has no way to ask.
+- Not changed: **a branch stacked on yours disappears once you rebase yours**, because the two share no commit any more. Section 2 says so, but it is the moment when that branch needs attention. Worth a second look, together with your own `origin/` branch.

@@ -83,7 +83,8 @@
           "sideBar": true,
           "auxiliaryBar": true,
           "panel": true,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
       },
@@ -95,7 +96,8 @@
           "sideBar": true,
           "auxiliaryBar": false,
           "panel": true,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized"
       },
@@ -107,7 +109,8 @@
           "sideBar": false,
           "auxiliaryBar": true,
           "panel": true,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
       },
@@ -119,7 +122,8 @@
           "sideBar": false,
           "auxiliaryBar": false,
           "panel": true,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized"
       },
@@ -131,7 +135,8 @@
           "sideBar": true,
           "auxiliaryBar": true,
           "panel": false,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "sideBarVisible && auxiliaryBarVisible && !panelVisible && !panelMaximized"
       },
@@ -143,7 +148,8 @@
           "sideBar": true,
           "auxiliaryBar": false,
           "panel": false,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "sideBarVisible && !auxiliaryBarVisible && !panelVisible && !panelMaximized"
       },
@@ -155,7 +161,8 @@
           "sideBar": false,
           "auxiliaryBar": true,
           "panel": false,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "!sideBarVisible && auxiliaryBarVisible && !panelVisible && !panelMaximized"
       },
@@ -167,7 +174,8 @@
           "sideBar": false,
           "auxiliaryBar": false,
           "panel": false,
-          "maximized": false
+          "maximized": false,
+          "typing": false
         },
         "when": "!sideBarVisible && !auxiliaryBarVisible && !panelVisible && !panelMaximized"
       },
@@ -179,6 +187,58 @@
           "maximized": true
         },
         "when": "panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": true,
+          "auxiliaryBar": true,
+          "panel": true,
+          "maximized": false,
+          "typing": true
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": true,
+          "auxiliaryBar": false,
+          "panel": true,
+          "maximized": false,
+          "typing": true
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": false,
+          "auxiliaryBar": true,
+          "panel": true,
+          "maximized": false,
+          "typing": true
+        },
+        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": false,
+          "auxiliaryBar": false,
+          "panel": true,
+          "maximized": false,
+          "typing": true
+        },
+        "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
       }
     ],
     "menus": {

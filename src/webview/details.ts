@@ -47,9 +47,13 @@ export class Details {
 
 	/** Scrolls a card that doesn't fit. `false` when there is nothing left to scroll that way. */
 	scroll(by: number): boolean {
-		const before = this.card.scrollTop;
-		if (!this.card.hidden) this.card.scrollTop += by;
-		return this.card.scrollTop !== before;
+		if (this.card.hidden) return false;
+		// The message, then the rest, in a view so low that even that doesn't fit.
+		return [this.card.querySelector('.message')!, this.card].some(part => {
+			const before = part.scrollTop;
+			part.scrollTop += by;
+			return part.scrollTop !== before;
+		});
 	}
 
 	private open(commit: Commit, graph: Graph, row: HTMLElement): void {
@@ -59,11 +63,11 @@ export class Details {
 		const date = new Date(commit.date * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 		card.replaceChildren(
 			el('div', 'message', commit.message || '(no message)'),
+			el('div', 'read-on', 'Scroll, or press Shift+↓, to read on'),
 			el('div', 'facts', `${commit.author} <${commit.email}>, ${date}`),
 			el('div', 'facts', [syncText[commit.sync], ...branches].join(' · ')),
 			...commit.hidden ? [el('div', 'facts', 'Merges a branch that nothing here grew from, so it is hidden')] : [],
 			el('div', 'facts hash', commit.hash),
-			el('div', 'read-on', 'Scroll, or press Shift+↓, to read on'),
 		);
 		card.hidden = false;
 		this.place(row);

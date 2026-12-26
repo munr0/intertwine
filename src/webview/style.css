@@ -282,6 +282,8 @@ button:focus-visible {
 #details {
 	position: fixed;
 	z-index: 1;
+	display: flex;
+	flex-direction: column;
 	box-sizing: border-box;
 	max-width: min(640px, calc(100vw - 8px));
 	padding: 4px 10px;
@@ -295,9 +297,16 @@ button:focus-visible {
 }
 
 .message {
+	flex: 0 1 auto;
+	min-height: 1.4em;
 	margin-bottom: 3px;
+	overflow: hidden;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+
+.facts, .read-on {
+	flex: none;
 }
 
 .facts {
@@ -313,13 +322,12 @@ button:focus-visible {
 
 .long .read-on {
 	display: block;
-	position: sticky;
-	bottom: -4px;
-	margin: 0 -10px -4px;
-	padding: 2px 10px;
-	background: var(--vscode-editorHoverWidget-background);
-	border-top: 1px solid var(--vscode-editorHoverWidget-border);
+	margin: 0 -10px 3px;
+	padding: 1px 10px;
+	border: solid var(--vscode-editorHoverWidget-border);
+	border-width: 1px 0;
 	font-size: 0.92em;
+	line-height: 1.3;
 }
 
 .vscode-high-contrast {

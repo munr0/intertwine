@@ -32,7 +32,9 @@ export async function findDirs(git: Git): Promise<GitDirs | undefined> {
 
 /** `undefined` when there are no commits yet. */
 export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions = {}): Promise<Graph | undefined> {
-	const { trunkContext = 10, limit = 500, signal } = options;
+	const { limit = 500, signal } = options;
+	// VS Code only warns about a setting that is out of range.
+	const trunkContext = Math.max(0, Math.floor(options.trunkContext ?? 10));
 	const run = (args: string[], revs?: string[]) =>
 		git.lines(args, { signal, input: revs?.map(rev => `${rev}\n`).join('') });
 

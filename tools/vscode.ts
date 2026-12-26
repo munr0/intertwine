@@ -245,10 +245,8 @@ export class Window {
 		// Just after launch, the palette can open before the extension's commands are in it.
 		await until(`the command "${title}"`, async () => {
 			await this.page.keyboard.press('F1');
-			await input.waitFor();
-			await input.fill(`>${title}`);
-			// Something else can also take focus, which closes the palette.
-			if (await row.click({ timeout: 2000 }).then(() => true, () => false)) return true;
+			// Something else can take the focus, which closes the palette.
+			if (await input.fill(`>${title}`, { timeout: 2000 }).then(() => row.click({ timeout: 2000 })).then(() => true, () => false)) return true;
 			await this.page.keyboard.press('Escape');
 			return false;
 		}, 20_000);
@@ -291,7 +289,12 @@ export class Window {
 			await input.first().waitFor({ state: 'attached' });
 		}
 		await this.promptReady();
-		await input.first().focus();
+		// A command that ran just before may still be on its way to focus something else, and would get the keys.
+		await until('focus to stay in the terminal', async () => {
+			await input.first().focus();
+			await sleep(100);
+			return input.first().evaluate(element => element === document.activeElement);
+		});
 	}
 
 	/** The graph's own document, two iframes deep. Found by its content, because the frame names are random. */
