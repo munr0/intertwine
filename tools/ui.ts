@@ -40,6 +40,19 @@ export async function showGraph(window: Window): Promise<Frame> {
 	return graph;
 }
 
+/** Waits until what `look` sees has stayed the same for half a second. */
+export async function steady(what: string, look: () => Promise<unknown>): Promise<void> {
+	const see = async () => JSON.stringify(await look());
+	let last = await see();
+	let since = Date.now();
+	await until(what, async () => {
+		const now = await see();
+		if (now !== last) since = Date.now();
+		last = now;
+		return Date.now() - since > 500;
+	});
+}
+
 export function subjects(graph: Frame): Promise<string[]> {
 	return graph.locator('.row:not(.leaving) .subject').allInnerTexts();
 }

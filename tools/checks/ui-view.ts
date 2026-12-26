@@ -3,7 +3,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { git } from '../repo.ts';
-import { openUi, runUi, subjects } from '../ui.ts';
+import { openUi, runUi, steady, subjects } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const [team, empty] = await Promise.all([openUi('team'), openUi('empty')]);
@@ -76,12 +76,16 @@ check('the commit in the editor is marked in the graph, and its menu copies the 
 	const marked = () => graph.locator('.row.opened').evaluateAll(rows => rows.map(row => row.getAttribute('data-id')));
 	await graph.locator(`.row[data-id="${commits.get('F3')}"]`).click();
 	await until('F3 to be marked', async () => JSON.stringify(await marked()) === JSON.stringify([commits.get('F3')]));
+	// Once it has loaded, the diff takes the keyboard, and that closes a menu.
+	await page.locator('.multiDiffEntry').first().waitFor();
+	await steady('the diff to load', () => page.evaluate(() => [document.title, document.activeElement?.className]));
 	await graph.locator(`.row[data-id="${commits.get('F2')}"]`).click({ button: 'right' });
 	const item = page.locator('.context-view .action-label', { hasText: 'Copy Commit Hash' });
 	await until('the menu, with only that', async () => JSON.stringify(await page.locator('.context-view .action-label:visible').allInnerTexts()) === '["Copy Commit Hash"]');
 	if (process.env.CI) {
 		// Only there, because this replaces whatever the person at this computer has on the clipboard.
-		await item.click();
+		// A menu ignores a button that is let go just after it opens.
+		await item.click({ delay: 200 });
 		await page.locator('.statusbar-item', { hasText: `Copied ${commits.get('F2')!.slice(0, 7)}` }).waitFor();
 	} else {
 		await page.keyboard.press('Escape');
