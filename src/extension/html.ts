@@ -13,6 +13,7 @@ export function pageHtml(source: { script: string; style: string; csp: string; n
 	<div id="intertwine">
 		<header hidden>
 			<select id="branch" aria-label="Branch"></select>
+			<span id="repo" title="The graph follows the active terminal"></span>
 			<span id="note" role="status"></span>
 		</header>
 		<p id="empty" hidden></p>

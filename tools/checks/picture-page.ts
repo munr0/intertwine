@@ -41,7 +41,7 @@ check(`${seeds} random graphs, as drawn, follow every rule`, async () => {
 check('every scenario, as drawn, follows every rule', async () => {
 	const page = await GraphPage.open(browser, { width: 1600 });
 	for (const name of Object.keys(scenarios) as ScenarioName[]) {
-		if (name === 'empty') continue;
+		if (name === 'empty' || name === 'folder') continue;
 		const { graph } = await load(name);
 		await page.show(graph);
 		try {

@@ -60,8 +60,14 @@ export interface Graph {
 
 /** Sent to the webview. */
 export type ToWebview =
-	/** `answered` is the ID of the last switch that finished before the graph was read. */
-	| { type: 'graph'; graph: Graph; answered?: number }
+	| {
+		type: 'graph';
+		graph: Graph;
+		/** The ID of the last switch that finished before the graph was read. */
+		answered?: number;
+		/** The repo's name, when there is more than one to choose from. */
+		repo?: string;
+	}
 	/** Shown instead of a graph. */
 	| { type: 'empty'; text: string };
 

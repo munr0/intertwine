@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { installBrowser } from './browsers.ts';
 import { project } from './vscode.ts';
 
-interface Part { name: string; command: string[]; window: boolean }
+interface Part { name: string; command: string[]; kind?: 'window' | 'timed' }
 
-const npm = (script: string): Part => ({ name: script, command: [process.execPath, '--run', script], window: false });
+const npm = (script: string): Part => ({ name: script, command: [process.execPath, '--run', script] });
 
 function runPart({ name, command }: Part): Promise<boolean> {
 	return new Promise(done => {
@@ -45,7 +45,7 @@ const only = process.argv.slice(2);
 const parts = readdirSync(join(project, 'tools', 'checks')).sort().map((file): Part => ({
 	name: file.replace('.ts', ''),
 	command: [process.execPath, join(project, 'tools', 'checks', file)],
-	window: file.startsWith('ui-'),
+	kind: file.startsWith('ui-') ? 'window' : file.startsWith('timed-') ? 'timed' : undefined,
 })).filter(({ name }) => !only.length || only.some(text => name.includes(text)));
 
 const cores = availableParallelism();
@@ -54,9 +54,11 @@ if (!failed.length) {
 	// Windows start alongside the rest, but few at once: each needs about 1.5 GB and two cores to feel like normal use.
 	const windows = Math.max(1, Math.min(3, Math.floor(cores / 4), Math.floor(freemem() / 3e9)));
 	failed = (await Promise.all([
-		runAll(parts.filter(part => !part.window), Math.max(2, Math.floor(cores / 4))),
-		runAll(parts.filter(part => part.window), windows),
+		runAll(parts.filter(part => !part.kind), Math.max(2, Math.floor(cores / 4))),
+		runAll(parts.filter(part => part.kind === 'window'), windows),
 	])).flat();
+	// These measure time in a real window, so nothing else may be competing with them.
+	failed.push(...await runAll(parts.filter(part => part.kind === 'timed'), Math.min(2, windows)));
 }
 
 console.log(failed.length ? `verify FAILED: ${failed.join(', ')}` : 'verify passed', `(${((performance.now() - start) / 1000).toFixed(0)} s)`);

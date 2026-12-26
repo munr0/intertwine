@@ -1,10 +1,12 @@
+import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { Git } from '../core/git.ts';
 import { findDirs, readGraph, type GitDirs } from '../core/graph.ts';
-import type { FromWebview, Graph } from '../protocol.ts';
+import type { FromWebview, Graph, ToWebview } from '../protocol.ts';
 import { openChanges } from './diff.ts';
 import type { GitApi, Repository } from './git-api.ts';
 import { switchBranch } from './switch.ts';
+import { Triggers } from './triggers.ts';
 import type { GraphView } from './view.ts';
 
 interface Repo { git: Git; dirs: GitDirs; source: Repository }
@@ -13,15 +15,20 @@ interface Repo { git: Git; dirs: GitDirs; source: Repository }
 export class Controller implements vscode.Disposable {
 	private readonly api: GitApi;
 	private readonly view: GraphView;
+	private readonly triggers = new Triggers(() => this.refresh());
 	private readonly subscriptions: vscode.Disposable[] = [];
 	private repo?: Repo;
+	/** Listens to VS Code's own view of the repo. */
+	private following?: vscode.Disposable;
 	private graph?: Graph;
-	/** The refresh that is running, and whether another is wanted after it. */
-	private running?: Promise<void>;
+	/** Stops the refresh that is running. `again` is set when another is wanted after it. */
+	private running?: AbortController;
 	private again = false;
 	/** The last switch that was asked for, and the last that finished. */
 	private asked = 0;
 	private answered = 0;
+	/** The last message sent, to stay quiet when nothing has changed. */
+	private sent = '';
 	/** Switches run one at a time. When they overlap, VS Code's Git extension can report success on the wrong branch. */
 	private switching: Promise<unknown> = Promise.resolve();
 
@@ -29,25 +36,34 @@ export class Controller implements vscode.Disposable {
 		this.api = api;
 		this.view = view;
 		this.subscriptions.push(
+			this.triggers,
 			view.onMessage(message => void this.act(message)),
 			view.onVisible(visible => visible && this.refresh()),
 			api.onDidChangeState(() => this.refresh()),
 			api.onDidOpenRepository(() => this.refresh()),
 			api.onDidCloseRepository(() => this.refresh()),
+			// Another terminal, or another folder in the same one, can mean another repo.
+			vscode.window.onDidChangeActiveTerminal(() => this.moved()),
+			vscode.window.onDidChangeTerminalShellIntegration(({ terminal }) => terminal === vscode.window.activeTerminal && this.moved()),
 			vscode.workspace.onDidChangeConfiguration(event => event.affectsConfiguration('intertwine') && this.refresh()),
 		);
 		this.refresh();
 	}
 
-	/** Reads the graph again. Calls that arrive while one is running are folded into one more. */
+	/** Reads the graph again. If a read is running, it is out of date already, so it is dropped for a new one. */
 	refresh(): void {
 		if (!this.view.visible) return;
 		if (this.running) {
+			this.running.abort();
 			this.again = true;
 			return;
 		}
-		this.running = this.read()
-			.catch(error => this.view.post({ type: 'empty', text: `Git could not read this repo: ${error instanceof Error ? error.message : String(error)}` }))
+		const running = this.running = new AbortController();
+		void this.read(running.signal)
+			.catch(error => {
+				if (running.signal.aborted) return;
+				this.post({ type: 'empty', text: `Git could not read this repo: ${error instanceof Error ? error.message : String(error)}` });
+			})
 			.finally(() => {
 				this.running = undefined;
 				if (!this.again) return;
@@ -56,31 +72,64 @@ export class Controller implements vscode.Disposable {
 			});
 	}
 
-	private async read(): Promise<void> {
+	private async read(signal: AbortSignal): Promise<void> {
 		if (this.api.state !== 'initialized') return;
 		const repo = await this.pickRepo();
 		if (!repo) {
 			this.graph = undefined;
-			this.view.post({ type: 'empty', text: 'Open a folder with a Git repo to see its graph.' });
+			this.post({ type: 'empty', text: 'Open a folder with a Git repo to see its graph.' });
 			return;
 		}
 		const { answered } = this;
 		const settings = vscode.workspace.getConfiguration('intertwine', repo.source.rootUri);
-		this.graph = await readGraph(repo.git, repo.dirs, {
+		const graph = await readGraph(repo.git, repo.dirs, {
 			trunk: settings.get<string>('trunk')?.trim(),
 			trunkContext: settings.get<number>('trunkContext'),
+			signal,
 		});
-		this.view.post(this.graph ? { type: 'graph', graph: this.graph, answered } : { type: 'empty', text: 'No commits yet. The graph starts with your first one.' });
+		if (signal.aborted) return;
+		this.graph = graph;
+		const repoName = this.api.repositories.length > 1 ? basename(repo.dirs.root) : undefined;
+		this.post(graph ? { type: 'graph', graph, answered, repo: repoName } : { type: 'empty', text: 'No commits yet. The graph starts with your first one.' });
+	}
+
+	private post(message: ToWebview): void {
+		const text = JSON.stringify(message);
+		if (text === this.sent) return;
+		this.sent = text;
+		this.view.post(message);
+	}
+
+	private moved(): void {
+		if (this.findSource()?.rootUri.toString() !== this.repo?.source.rootUri.toString()) this.refresh();
+	}
+
+	/** The repo of the active terminal, else the one already shown, else the first. */
+	private findSource(): Repository | undefined {
+		const { repositories } = this.api;
+		const terminal = vscode.window.activeTerminal;
+		const created = terminal && 'cwd' in terminal.creationOptions ? terminal.creationOptions.cwd : undefined;
+		const folder = terminal?.shellIntegration?.cwd ?? (typeof created === 'string' ? vscode.Uri.file(created) : created);
+		const key = (uri: vscode.Uri) => process.platform === 'win32' ? `${uri.fsPath}\\`.toLowerCase() : `${uri.fsPath}/`;
+		// The deepest one, because a repo can be inside another.
+		const around = folder ? repositories.filter(repo => key(folder).startsWith(key(repo.rootUri))) : [];
+		return around.sort((a, b) => b.rootUri.fsPath.length - a.rootUri.fsPath.length)[0]
+			?? repositories.find(repo => repo.rootUri.toString() === this.repo?.source.rootUri.toString())
+			?? repositories[0];
 	}
 
 	private async pickRepo(): Promise<Repo | undefined> {
-		const source = this.api.repositories[0];
+		const source = this.findSource();
 		if (!source) return this.repo = undefined;
 		// The API wraps each repo in a new object every time, so compare folders.
 		if (source.rootUri.toString() === this.repo?.source.rootUri.toString()) return this.repo;
 		const git = new Git(source.rootUri.fsPath, this.api.git.path);
 		const dirs = await findDirs(git);
-		return this.repo = dirs && { git, dirs, source };
+		this.following?.dispose();
+		if (!dirs) return this.repo = undefined;
+		this.following = source.state.onDidChange(() => this.triggers.soon());
+		this.triggers.watch(dirs);
+		return this.repo = { git, dirs, source };
 	}
 
 	private async act(message: FromWebview): Promise<void> {
@@ -110,6 +159,7 @@ export class Controller implements vscode.Disposable {
 	}
 
 	dispose(): void {
+		this.following?.dispose();
 		for (const subscription of this.subscriptions) subscription.dispose();
 	}
 }

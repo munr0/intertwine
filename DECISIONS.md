@@ -65,3 +65,11 @@ One line each: what was chosen, and why.
 - The status bar button works out whether the panel is still maximized from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
 - The offer to move the Terminal is a notification, made once, the first time the graph is seen. **Put the Terminal Beside the Graph** in the palette does it later.
 - `vscode.moveViews` works in 1.151.1 too. If it fails, a message explains **View: Move View** and offers to run it.
+
+## Live refresh
+
+- While a `git` command runs in the terminal, refreshes from file watchers wait for it, for up to 10 seconds. Without that, a rebase shows each of its steps, and what became of each commit is lost.
+- Watcher events are gathered until files have been quiet for 250 ms. The end of a `git` command in the terminal refreshes at once. Measured from Git finishing to the graph showing it: about 0.4 s.
+- When the active terminal isn't in any open repo, the graph stays on the repo it was showing, rather than jumping to the first.
+- With more than one repo open, its name is shown beside the dropdown. Otherwise nothing would say which one the graph has followed the terminal to.
+- Checks that measure time in a real window (`timed-*`) run after all the others, two at a time.

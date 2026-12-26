@@ -59,6 +59,7 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 	if (data.type === 'empty') byId('empty').textContent = data.text;
 	if (graph) {
 		switcher.update(graph, data.type === 'graph' ? data.answered : 0);
+		byId('repo').textContent = data.type === 'graph' && data.repo || '';
 		byId('note').textContent = graph.operation ? `Finish or abort the ${graph.operation} to switch branches.` : graph.trunk ? '' : noTrunk(graph);
 	}
 	draw();

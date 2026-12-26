@@ -165,6 +165,9 @@ export const scenarios = {
 		return { dir, commits: builder.build(dir) };
 	},
 
+	/** A folder with no repo in it. */
+	folder: root => ({ dir: root, commits: new Map() }),
+
 	/** A repo with no commits. */
 	empty: root => {
 		const dir = join(root, 'project');

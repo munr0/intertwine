@@ -11,14 +11,24 @@ export interface Ui extends Scenario { window: Window; graph: Frame }
 
 const opened: { window: Window; scenario: Scenario; name: string }[] = [];
 
-/** Opens a scenario in a real window, with the graph showing. */
-export async function openUi(name: ScenarioName, options: Partial<LaunchOptions> & { prepare?: (scenario: Scenario) => void; show?: boolean } = {}): Promise<Ui> {
-	const { prepare, show = true, ...launch } = options;
+/** Opens a scenario in a real window, with the graph showing, and a terminal beside it if asked. */
+export async function openUi(name: ScenarioName, options: Partial<LaunchOptions> & { prepare?: (scenario: Scenario) => void; show?: boolean; terminal?: boolean } = {}): Promise<Ui> {
+	const { prepare, show = true, terminal = false, ...launch } = options;
 	const scenario = buildScenario(name);
 	prepare?.(scenario);
 	const window = await Window.launch({ open: scenario.dir, size: { width: 1400, height: 900 }, ...launch });
 	opened.push({ window, scenario, name: `${name}-${opened.length + 1}` });
-	return { ...scenario, window, graph: show ? await showGraph(window) : undefined! };
+	if (!show) return { ...scenario, window, graph: undefined! };
+	await showGraph(window);
+	// Beside the graph, because a terminal in another panel tab would hide it.
+	if (terminal) {
+		await window.button('Move Terminal');
+		const home = window.page.locator('.part.panel .composite-bar .action-label', { hasText: 'Terminal' });
+		await until('the Terminal to move', async () => !await home.count());
+		await window.focusTerminal();
+	}
+	// The page can be made anew when views move, so look for it again.
+	return { ...scenario, window, graph: await showGraph(window) };
 }
 
 export async function showGraph(window: Window): Promise<Frame> {

@@ -7,7 +7,7 @@ import { downloadAndUnzipVSCode } from '@vscode/test-electron';
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Browser, type Frame, type Page } from 'playwright';
 import { gitEnv, removeTemp, tempDir } from './repo.ts';
@@ -231,14 +231,27 @@ export class Window {
 		await this.page.keyboard.press('Enter');
 	}
 
+	/** Opens a terminal in a folder of a multi-root workspace. */
+	async newTerminal(folder: string): Promise<void> {
+		await this.page.keyboard.press('F1');
+		await this.page.locator('.quick-input-widget:visible input').first().fill('>Terminal: Create New Terminal');
+		await this.page.locator('.quick-input-list .monaco-list-row').first().click();
+		await this.page.locator('.quick-input-list .monaco-list-row', { hasText: basename(folder) }).last().click();
+		await this.promptReady();
+	}
+
+	/** Shell integration marks each prompt; without it the first keys can arrive before the shell is ready. */
+	private async promptReady(): Promise<void> {
+		await until('the shell prompt', () => this.page.locator('.terminal-wrapper.active .xterm-decoration.terminal-command-decoration').count(), 30_000);
+	}
+
 	async focusTerminal(): Promise<void> {
 		const input = this.page.locator('.terminal-wrapper.active .xterm-helper-textarea');
 		if (!await input.count()) {
 			await this.command('Terminal: Create New Terminal');
 			await input.first().waitFor({ state: 'attached' });
-			// Shell integration marks each prompt; without it the first keys can arrive before the shell is ready.
-			await until('the shell prompt', () => this.page.locator('.terminal-wrapper.active .xterm-decoration.terminal-command-decoration').count(), 30_000);
 		}
+		await this.promptReady();
 		await input.first().focus();
 	}
 

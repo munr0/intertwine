@@ -60,6 +60,15 @@ select:disabled { color: var(--vscode-disabledForeground); }
 option { background: var(--vscode-dropdown-listBackground, var(--vscode-dropdown-background)); }
 option:disabled { color: var(--vscode-disabledForeground); }
 
+#repo:empty { display: none; }
+
+#repo {
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 #note {
 	flex: 1 1 200px;
 	color: var(--vscode-descriptionForeground);
