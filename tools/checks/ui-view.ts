@@ -52,12 +52,15 @@ check('hovering shows the details in a real window', async () => {
 check('a setting takes effect at once', async () => {
 	const before = await graph.locator('.row').count();
 	git(team.dir, 'config', 'log.showSignature', 'true');
-	window.settings({ 'intertwine.trunkContext': 2 });
-	await until('fewer trunk rows', async () => await graph.locator('.row').count() === before - 8);
-	window.settings({ 'intertwine.trunk': 'nope' });
+	await window.settings({ 'intertwine.trunkContext': 2 });
+	await until(`${before - 8} rows`, async () => {
+		const rows = await graph.locator('.row').count();
+		return rows === before - 8 || Promise.reject(new Error(`${rows} rows`));
+	});
+	await window.settings({ 'intertwine.trunk': 'nope' });
 	await until('the note', async () => (await graph.locator('#note').innerText()).includes('nope'));
 	equal(await graph.locator('.branch').allInnerTexts(), ['login'], 'only the selected branch');
-	window.settings({});
+	await window.settings({});
 	await until('all trunk rows', async () => await graph.locator('.row').count() === before);
 });
 

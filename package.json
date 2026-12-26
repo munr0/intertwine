@@ -25,11 +25,217 @@
     "terminal"
   ],
   "main": "./dist/extension.cjs",
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "extensionDependencies": [
     "vscode.git"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "intertwine.toggleFocusMode",
+        "title": "Toggle Focus Mode",
+        "category": "Intertwine"
+      },
+      {
+        "command": "intertwine.toggleFocusMode.neither",
+        "title": "Toggle Focus Mode",
+        "category": "Intertwine",
+        "icon": "$(target)"
+      },
+      {
+        "command": "intertwine.toggleFocusMode.sideBar",
+        "title": "Toggle Focus Mode",
+        "category": "Intertwine",
+        "icon": "$(target)"
+      },
+      {
+        "command": "intertwine.toggleFocusMode.auxiliaryBar",
+        "title": "Toggle Focus Mode",
+        "category": "Intertwine",
+        "icon": "$(target)"
+      },
+      {
+        "command": "intertwine.toggleFocusMode.both",
+        "title": "Toggle Focus Mode",
+        "category": "Intertwine",
+        "icon": "$(target)"
+      },
+      {
+        "command": "intertwine.toggleFocusMode.maximized",
+        "title": "Toggle Focus Mode",
+        "category": "Intertwine",
+        "icon": "$(target)"
+      },
+      {
+        "command": "intertwine.moveTerminal",
+        "title": "Put the Terminal Beside the Graph",
+        "category": "Intertwine"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": true,
+          "auxiliaryBar": true,
+          "panel": true,
+          "maximized": false
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": true,
+          "auxiliaryBar": false,
+          "panel": true,
+          "maximized": false
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": false,
+          "auxiliaryBar": true,
+          "panel": true,
+          "maximized": false
+        },
+        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": false,
+          "auxiliaryBar": false,
+          "panel": true,
+          "maximized": false
+        },
+        "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": true,
+          "auxiliaryBar": true,
+          "panel": false,
+          "maximized": false
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && !panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": true,
+          "auxiliaryBar": false,
+          "panel": false,
+          "maximized": false
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && !panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": false,
+          "auxiliaryBar": true,
+          "panel": false,
+          "maximized": false
+        },
+        "when": "!sideBarVisible && auxiliaryBarVisible && !panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": false,
+          "auxiliaryBar": false,
+          "panel": false,
+          "maximized": false
+        },
+        "when": "!sideBarVisible && !auxiliaryBarVisible && !panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "maximized": true
+        },
+        "when": "panelMaximized"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "intertwine.toggleFocusMode",
+          "when": "false"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.neither",
+          "when": "!sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.sideBar",
+          "when": "sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.auxiliaryBar",
+          "when": "!sideBarVisible && auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.both",
+          "when": "sideBarVisible && auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.maximized",
+          "when": "panelMaximized"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "intertwine.toggleFocusMode.neither",
+          "group": "navigation",
+          "when": "view == intertwine.graph && !sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.sideBar",
+          "group": "navigation",
+          "when": "view == intertwine.graph && sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.auxiliaryBar",
+          "group": "navigation",
+          "when": "view == intertwine.graph && !sideBarVisible && auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.both",
+          "group": "navigation",
+          "when": "view == intertwine.graph && sideBarVisible && auxiliaryBarVisible && !panelMaximized"
+        },
+        {
+          "command": "intertwine.toggleFocusMode.maximized",
+          "group": "navigation",
+          "when": "view == intertwine.graph && panelMaximized"
+        }
+      ]
+    },
     "viewsContainers": {
       "panel": [
         {

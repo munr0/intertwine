@@ -68,6 +68,8 @@ export type ToWebview =
 /** Sent by the webview. */
 export type FromWebview =
 	| { type: 'ready' }
+	/** How much of the window's height the graph has, from 0 to 1. */
+	| { type: 'size'; share: number }
 	/** Open the changes of a commit. */
 	| { type: 'open'; hash: string }
 	/** Check out a local branch. Always answered with a graph, whether it worked or not. */

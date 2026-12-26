@@ -147,6 +147,7 @@ export class Window {
 	readonly session: Session;
 	readonly page: Page;
 	private readonly browser: Browser;
+	private settingsRead = 0;
 
 	private constructor(session: Session, browser: Browser, page: Page) {
 		this.session = session;
@@ -167,20 +168,32 @@ export class Window {
 	}
 
 	static async attach(session: Session): Promise<Window> {
-		const browser = await chromium.connectOverCDP(`http://127.0.0.1:${session.port}`);
-		const page = await until('the workbench', async () => {
+		return until('the workbench', async () => {
+			// A window that opens after connecting isn't always noticed, so connect again until one is there.
+			const browser = await chromium.connectOverCDP(`http://127.0.0.1:${session.port}`);
 			for (const page of browser.contexts().flatMap(context => context.pages())) {
-				if (await page.locator('.monaco-workbench .statusbar').count()) return page;
+				if (!await page.locator('.monaco-workbench .statusbar').count()) continue;
+				page.setDefaultTimeout(10_000);
+				return new Window(session, browser, page);
 			}
+			await browser.close();
 			return undefined;
 		}, 60_000);
-		page.setDefaultTimeout(10_000);
-		return new Window(session, browser, page);
 	}
 
 	/** Replaces the user settings, on top of the ones every window has. */
-	settings(changes: Record<string, unknown>): void {
-		writeSettings(this.session.profile, changes);
+	async settings(changes: Record<string, unknown>): Promise<void> {
+		// VS Code misses changes that come before it has started to watch the file, which can take a while after
+		// launch. A mark in the window's title shows when they have been read.
+		const mark = `settings ${++this.settingsRead}`;
+		await until('the settings to be read', async () => {
+			writeSettings(this.session.profile, { ...changes, 'window.title': `\${rootName} - ${mark}` });
+			for (let i = 0; i < 20; i++) {
+				if ((await this.page.title()).includes(mark)) return true;
+				await sleep(100);
+			}
+			return false;
+		}, 30_000);
 	}
 
 	/** Sets the size of the page. Works however the real window is covered or placed. */
@@ -204,11 +217,11 @@ export class Window {
 			await this.page.keyboard.press('F1');
 			await input.waitFor();
 			await input.fill(`>${title}`);
-			if (await row.waitFor({ timeout: 2000 }).then(() => true, () => false)) return true;
+			// Something else can also take focus, which closes the palette.
+			if (await row.click({ timeout: 2000 }).then(() => true, () => false)) return true;
 			await this.page.keyboard.press('Escape');
 			return false;
 		}, 20_000);
-		await row.click();
 	}
 
 	/** Types a command into the terminal that has focus last, opening one if needed. */

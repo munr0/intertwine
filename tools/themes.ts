@@ -21,7 +21,7 @@ try {
 	await window.command('Intertwine: Focus on Graph View');
 	const graph = await window.graph();
 	for (const [file, [theme, name]] of Object.entries(themes)) {
-		window.settings({ 'workbench.colorTheme': theme });
+		await window.settings({ 'workbench.colorTheme': theme });
 		await until(theme, () => graph.evaluate(name => document.body.classList.contains(name), name));
 		const result = await graph.evaluate(names => ({
 			body: document.body.className,

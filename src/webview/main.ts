@@ -70,4 +70,5 @@ function noTrunk({ badTrunk }: Graph): string {
 		: 'No main branch found, so only your branch is shown. Name it in the setting intertwine.trunk.';
 }
 
+new ResizeObserver(() => vscode.postMessage({ type: 'size', share: window.innerHeight / window.outerHeight })).observe(document.documentElement);
 vscode.postMessage({ type: 'ready' });

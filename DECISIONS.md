@@ -56,3 +56,12 @@ One line each: what was chosen, and why.
 - Switches run one at a time, and a newer pick replaces any that are waiting. VS Code's `checkout` promise settles about a second after Git is done, and overlapping ones can report success on the wrong branch. Seen only with several windows running at once.
 - Each graph says which switch it answers, so one read just before a pick can't put the dropdown back.
 - The Git API returns new repository objects on every call, so repos are compared by folder.
+
+## Focus mode
+
+- What is open is passed in by `when` clauses, as SPEC suggests, for menus too: a menu can't pass arguments, so the palette and the view button use hidden variants of the command, all called **Toggle Focus Mode**. Only the status bar button has to assume: primary side bar open, secondary closed.
+- The panel is also closed again on leaving, if it was closed before, since "reverses each step" should mean that.
+- Opening a commit from focus mode shrinks the panel, because VS Code always shows an opened editor. The next press goes back to the full graph instead of leaving, and leaving still restores the original side bars.
+- The status bar button works out whether the panel is still maximized from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
+- The offer to move the Terminal is a notification, made once, the first time the graph is seen. **Put the Terminal Beside the Graph** in the palette does it later.
+- `vscode.moveViews` works in 1.151.1 too. If it fails, a message explains **View: Move View** and offers to run it.

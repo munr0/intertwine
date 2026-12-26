@@ -17,7 +17,7 @@ export async function openUi(name: ScenarioName, options: Partial<LaunchOptions>
 	const scenario = buildScenario(name);
 	prepare?.(scenario);
 	const window = await Window.launch({ open: scenario.dir, size: { width: 1400, height: 900 }, ...launch });
-	opened.push({ window, scenario, name });
+	opened.push({ window, scenario, name: `${name}-${opened.length + 1}` });
 	return { ...scenario, window, graph: show ? await showGraph(window) : undefined! };
 }
 
@@ -48,6 +48,8 @@ export async function runUi(): Promise<never> {
 				console.log(`    see ${file}`);
 				await window.command('Notifications: Show Notifications').catch(() => undefined);
 				const messages = await window.page.locator('.notifications-center .notification-list-item-message').allInnerTexts();
+				// Back to how it was, for the checks that follow.
+				await window.command('Notifications: Hide Notifications').catch(() => undefined);
 				if (messages.length) console.log(`    notifications: ${messages.join(' | ')}`);
 			}
 		},
