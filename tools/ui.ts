@@ -5,7 +5,7 @@ import type { Frame } from 'playwright';
 import { run } from './check.ts';
 import { removeTemp } from './repo.ts';
 import { buildScenario, type Scenario, type ScenarioName } from './scenarios.ts';
-import { project, until, Window, type LaunchOptions } from './vscode.ts';
+import { PINNED, project, until, Window, type LaunchOptions } from './vscode.ts';
 
 export interface Ui extends Scenario { window: Window; graph: Frame }
 
@@ -60,7 +60,7 @@ export async function runUi(cleanup?: () => void): Promise<never> {
 		},
 		async check => {
 			for (const { window, name } of opened) {
-				const file = join(project, '.tmp', 'failures', `${check.replace(/\W+/g, '-').slice(0, 60)}-${name}.png`);
+				const file = join(project, '.tmp', 'failures', `${check.replace(/\W+/g, '-').slice(0, 60)}-${name}-${process.env.VSCODE_VERSION ?? PINNED}.png`);
 				await window.screenshot(file).catch(() => undefined);
 				console.log(`    see ${file}`);
 				await window.command('Notifications: Show Notifications').catch(() => undefined);

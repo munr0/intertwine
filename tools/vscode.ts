@@ -86,8 +86,7 @@ export async function until<T>(what: string, check: () => Promise<T> | T, timeou
 }
 
 /** The path of VS Code's own program, downloaded the first time. */
-export async function executable(): Promise<string> {
-	const version = process.env.VSCODE_VERSION ?? PINNED;
+export async function executable(version = process.env.VSCODE_VERSION ?? PINNED): Promise<string> {
 	return downloadAndUnzipVSCode({ version, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
 }
 

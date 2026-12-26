@@ -187,6 +187,8 @@ check('leaving never moves the keyboard from the Terminal into a file', async ()
 		for (const during of ['graph', 'terminal']) {
 			await arrange({ sideBar: true, auxiliaryBar: true });
 			await showGraph(window);
+			// On a slow computer the graph can still be on its way to getting the keyboard, and would take it back.
+			await settled();
 			await clickTerminal();
 			await settled();
 			await press();

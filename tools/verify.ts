@@ -6,7 +6,7 @@ import { availableParallelism, freemem } from 'node:os';
 import { join } from 'node:path';
 import { installBrowser } from './browsers.ts';
 import { runNode } from './repo.ts';
-import { project, sweep } from './vscode.ts';
+import { executable, OLDEST, PINNED, project, sweep } from './vscode.ts';
 
 /** `args` are for Node. */
 interface Part { name: string; args: string[]; kind?: 'window' | 'timed' }
@@ -46,6 +46,8 @@ const parts = readdirSync(join(project, 'tools', 'checks')).sort().map((file): P
 const cores = availableParallelism();
 let failed = await runAll([npm('check-types'), npm('lint'), npm('build')], 3);
 if (!failed.length) {
+	// Up front, because two parts that download the same version at once get in each other's way.
+	if (parts.some(part => part.kind)) await Promise.all([PINNED, OLDEST].map(version => executable(version)));
 	// Windows start alongside the rest, but few at once: each needs about 1.5 GB and two cores to feel like normal use.
 	const windows = Math.max(1, Math.min(4, Math.floor(cores / 4), Math.floor(freemem() / 3e9)));
 	failed = (await Promise.all([
