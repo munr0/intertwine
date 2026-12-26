@@ -47,3 +47,12 @@ One line each: what was chosen, and why.
 - Under 480 px wide, authors become initials and `origin/` becomes `…/`, so the subject keeps its room.
 - The details card lets the pointer through to the rows below, unless the message is too long to fit; then it can be entered and scrolled.
 - Screenshots are taken of the real page in headless Chromium, with theme colours captured from a real VS Code. They are exact and take seconds. The `ui-*` checks cover the real window.
+
+## Branch switcher
+
+- On Windows, arrow keys on a closed `<select>` pick each value they pass, which would check out every branch on the way. Here they only browse: Enter picks, Escape goes back. `showPicker()` would be simpler, but browsers block it in cross-origin iframes, and webviews are those.
+- The dialog appears only when Git refuses the switch. Changes that aren't in the way come along, as with `git switch`.
+- **Stash & Switch** stashes new files only when a new file is what blocks the switch.
+- Switches run one at a time, and a newer pick replaces any that are waiting. VS Code's `checkout` promise settles about a second after Git is done, and overlapping ones can report success on the wrong branch. Seen only with several windows running at once.
+- Each graph says which switch it answers, so one read just before a pick can't put the dropdown back.
+- The Git API returns new repository objects on every call, so repos are compared by folder.

@@ -46,6 +46,9 @@ export async function runUi(): Promise<never> {
 				const file = join(project, '.tmp', 'failures', `${check.replace(/\W+/g, '-').slice(0, 60)}-${name}.png`);
 				await window.screenshot(file).catch(() => undefined);
 				console.log(`    see ${file}`);
+				await window.command('Notifications: Show Notifications').catch(() => undefined);
+				const messages = await window.page.locator('.notifications-center .notification-list-item-message').allInnerTexts();
+				if (messages.length) console.log(`    notifications: ${messages.join(' | ')}`);
 			}
 		},
 	);

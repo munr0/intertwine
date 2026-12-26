@@ -29,12 +29,39 @@ body {
 header {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	padding: 0 12px;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	padding: 4px 12px;
 }
 
+select {
+	/* As wide as the current branch, not as the longest one. */
+	field-sizing: content;
+	flex: 0 1 auto;
+	min-width: 80px;
+	max-width: min(50%, 320px);
+	height: 22px;
+	padding: 0 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--vscode-dropdown-foreground);
+	background: var(--vscode-dropdown-background);
+	border: 1px solid var(--vscode-dropdown-border);
+	border-radius: 4px;
+	font: inherit;
+}
+
+select:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+select:disabled { color: var(--vscode-disabledForeground); }
+option { background: var(--vscode-dropdown-listBackground, var(--vscode-dropdown-background)); }
+option:disabled { color: var(--vscode-disabledForeground); }
+
 #note {
-	padding: 4px 0;
+	flex: 1 1 200px;
 	color: var(--vscode-descriptionForeground);
 }
 

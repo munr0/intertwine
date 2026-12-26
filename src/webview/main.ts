@@ -3,6 +3,7 @@ import { layout, type LaneMemory } from '../core/layout.ts';
 import { Details } from './details.ts';
 import { byId } from './dom.ts';
 import { Scene } from './scene.ts';
+import { Switcher } from './switcher.ts';
 import './style.css';
 
 interface State {
@@ -36,6 +37,8 @@ const scene = new Scene(byId('scroll'), {
 	leave: () => details.hide(),
 });
 
+const switcher = new Switcher(byId<HTMLSelectElement>('branch'), (name, id) => vscode.postMessage({ type: 'switch', branch: name, id }));
+
 function draw(): void {
 	if (!graph) return;
 	const selected = `${graph.root}\n${graph.head.branch ?? 'HEAD'}`;
@@ -51,10 +54,13 @@ function draw(): void {
 
 window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 	graph = data.type === 'graph' ? data.graph : undefined;
-	byId('scroll').hidden = !graph;
+	for (const element of [byId('scroll'), document.querySelector('header')!]) element.hidden = !graph;
 	byId('empty').hidden = !!graph;
 	if (data.type === 'empty') byId('empty').textContent = data.text;
-	byId('note').textContent = graph && !graph.trunk ? noTrunk(graph) : '';
+	if (graph) {
+		switcher.update(graph, data.type === 'graph' ? data.answered : 0);
+		byId('note').textContent = graph.operation ? `Finish or abort the ${graph.operation} to switch branches.` : graph.trunk ? '' : noTrunk(graph);
+	}
 	draw();
 });
 

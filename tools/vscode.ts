@@ -188,6 +188,11 @@ export class Window {
 		await this.page.setViewportSize({ width, height });
 	}
 
+	/** Clicks a button in a dialog or a notification. */
+	async button(name: string): Promise<void> {
+		await this.page.locator('.monaco-dialog-box, .notifications-toasts').getByRole('button', { name, exact: true }).click();
+	}
+
 	/** Runs a command by its exact name in the command palette. The top match can be a different one. */
 	async command(title: string): Promise<void> {
 		const input = this.page.locator('.quick-input-widget:visible input').first();

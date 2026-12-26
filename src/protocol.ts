@@ -60,7 +60,8 @@ export interface Graph {
 
 /** Sent to the webview. */
 export type ToWebview =
-	| { type: 'graph'; graph: Graph }
+	/** `answered` is the ID of the last switch that finished before the graph was read. */
+	| { type: 'graph'; graph: Graph; answered?: number }
 	/** Shown instead of a graph. */
 	| { type: 'empty'; text: string };
 
@@ -68,4 +69,6 @@ export type ToWebview =
 export type FromWebview =
 	| { type: 'ready' }
 	/** Open the changes of a commit. */
-	| { type: 'open'; hash: string };
+	| { type: 'open'; hash: string }
+	/** Check out a local branch. Always answered with a graph, whether it worked or not. */
+	| { type: 'switch'; branch: string; id: number };

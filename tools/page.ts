@@ -63,8 +63,8 @@ export class GraphPage {
 		await this.page.evaluate(message => { window.dispatchEvent(new MessageEvent('message', { data: message })); }, message);
 	}
 
-	async show(graph: Graph): Promise<void> {
-		await this.send({ type: 'graph', graph });
+	async show(graph: Graph, answered = Infinity): Promise<void> {
+		await this.send({ type: 'graph', graph, answered });
 	}
 
 	/** What the page has sent to the extension. */

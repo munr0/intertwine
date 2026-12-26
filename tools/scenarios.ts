@@ -136,10 +136,20 @@ export const scenarios = {
 	},
 
 	detached: root => {
-		const scenario = finish(team(), root);
-		git(scenario.dir, 'checkout', '-q', '--detach');
-		git(scenario.dir, 'commit', '-q', '--allow-empty', '--date=2026-01-08T09:00:00Z', '-m', 'Try something on a detached HEAD');
+		const scenario = finish(team().commit('D1', { parents: ['F4'], message: 'Try something on a detached HEAD' }), root);
+		git(scenario.dir, 'checkout', '-q', '--detach', scenario.commits.get('D1')!);
 		return scenario;
+	},
+
+	/** Branches that touch the same file, so changes to it can block a switch, a merge and a rebase. */
+	conflict: root => {
+		const builder = trunk(4)
+			.commit('A1', { parents: ['T4'], message: 'Blue buttons', files: { 'style.txt': 'blue\n' } })
+			.commit('B1', { parents: ['T4'], message: 'Green buttons', files: { 'style.txt': 'green\n', 'notes.txt': 'green\n' } })
+			.commit('C1', { parents: ['A1'], message: 'Round corners' })
+			.branch('origin/main', 'T4').branch('main', 'T4').branch('blue', 'A1').branch('green', 'B1').branch('corners', 'C1');
+		builder.head = 'blue';
+		return finish(builder, root);
 	},
 
 	/** No remote, no main, and commits with awkward text. */

@@ -30,6 +30,9 @@ For anything longer than a few steps, write a script with the same building bloc
 - After using a new `--vscode-*` colour in `style.css`, run `node tools/themes.ts`.
 - `CHECK="some text" node tools/checks/<part>.ts` runs only the matching checks in one part.
 
+- A failed check in a window saves a screenshot to `.tmp/failures` and prints any notifications.
+- To find races, run the same part several times at once: `for i in 1 2 3 4 5; do node tools/checks/ui-switcher.ts > .tmp/$i.log & done; wait`. Never wait for a fixed time in a check; use `until`.
+
 ## Known traps
 
 - The graph is in a nested iframe with a random name. `Window.graph()` finds it by its content.

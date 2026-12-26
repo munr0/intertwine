@@ -11,7 +11,8 @@ export function pageHtml(source: { script: string; style: string; csp: string; n
 </head>
 <body>
 	<div id="intertwine">
-		<header>
+		<header hidden>
+			<select id="branch" aria-label="Branch"></select>
 			<span id="note" role="status"></span>
 		</header>
 		<p id="empty" hidden></p>

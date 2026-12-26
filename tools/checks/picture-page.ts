@@ -245,6 +245,47 @@ check('everything works from the keyboard', async () => {
 	await page.close();
 });
 
+check('the dropdown lists branches in order, and the arrow keys only browse', async () => {
+	const { graph } = await load('team');
+	const graphPage = await GraphPage.open(browser);
+	const { page } = graphPage;
+	await graphPage.show(graph);
+	const select = page.locator('#branch');
+	equal(await select.locator('option').allInnerTexts(), ['login-wide', 'login', 'main'], 'branches, most recently committed first');
+	equal(await select.inputValue(), 'login', 'the checked-out branch');
+	const switches = async () => (await graphPage.posted()).flatMap(message => message.type === 'switch' ? message.branch : []);
+	await select.focus();
+	await page.keyboard.press('ArrowDown');
+	equal(await switches(), [], 'an arrow key must not check anything out');
+	equal(await select.inputValue(), 'main', 'the arrow key browses');
+	await page.keyboard.press('Escape');
+	equal(await select.inputValue(), 'login', 'Escape goes back');
+	await page.keyboard.press('ArrowUp');
+	await page.keyboard.press('Enter');
+	equal(await switches(), ['login-wide'], 'Enter checks it out');
+	await graphPage.show(graph);
+	equal(await select.inputValue(), 'login', 'the real branch, when the switch did not happen');
+	await select.selectOption('main');
+	equal((await switches()).at(-1), 'main', 'picking from the list checks it out');
+	await select.selectOption('login');
+	equal((await switches()).at(-1), 'login', 'changing your mind before the switch is done');
+	await graphPage.show({ ...graph, head: { ...graph.head, branch: 'main' } }, 1);
+	equal(await select.inputValue(), 'login', 'a graph from before the last pick must not undo it');
+	await graphPage.show(graph);
+
+	await graphPage.show({ ...graph, locals: [{ name: 'login' }, { name: 'main', worktree: 'C:/other' }] });
+	equal(await select.locator('option:disabled').allInnerTexts(), ['main (in C:/other)'], 'a branch in another worktree');
+	const { branch, ...head } = graph.head;
+	await graphPage.show({ ...graph, head });
+	equal([branch, await select.locator('option').first().innerText(), await select.inputValue()], ['login', `detached @ ${head.hash.slice(0, 7)}`, ''], 'detached');
+	for (const operation of ['rebase', 'merge', 'cherry-pick', 'revert'] as const) {
+		await graphPage.show({ ...graph, operation });
+		assert(await select.isDisabled(), `the dropdown must be off during a ${operation}`);
+		assert((await page.locator('#note').innerText()).includes(operation), 'and say why');
+	}
+	await page.close();
+});
+
 check('odd text is shown as it is', async () => {
 	const { graph } = await load('alone');
 	const page = await GraphPage.open(browser);
