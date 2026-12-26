@@ -4,6 +4,7 @@ import { Git } from '../core/git.ts';
 import { findDirs, readGraph, type GitDirs } from '../core/graph.ts';
 import type { FromWebview, Graph, ToWebview } from '../protocol.ts';
 import { openChanges } from './diff.ts';
+import { Fetcher } from './fetcher.ts';
 import type { GitApi, Repository } from './git-api.ts';
 import { switchBranch } from './switch.ts';
 import { Triggers } from './triggers.ts';
@@ -15,7 +16,12 @@ interface Repo { git: Git; dirs: GitDirs; source: Repository }
 export class Controller implements vscode.Disposable {
 	private readonly api: GitApi;
 	private readonly view: GraphView;
-	private readonly triggers = new Triggers(() => this.refresh());
+	private readonly triggers = new Triggers(
+		() => this.refresh(),
+		// If they could reach the remote, so may the next background fetch.
+		command => /\b(fetch|pull|push)\b/.test(command) && this.fetcher.retry(),
+	);
+	private readonly fetcher = new Fetcher(() => this.refresh(), () => this.triggers.busy);
 	private readonly subscriptions: vscode.Disposable[] = [];
 	private repo?: Repo;
 	/** Listens to VS Code's own view of the repo. */
@@ -37,15 +43,23 @@ export class Controller implements vscode.Disposable {
 		this.view = view;
 		this.subscriptions.push(
 			this.triggers,
+			this.fetcher,
 			view.onMessage(message => void this.act(message)),
-			view.onVisible(visible => visible && this.refresh()),
+			view.onVisible(visible => {
+				if (visible) this.refresh();
+				else this.fetcher.follow(undefined);
+			}),
 			api.onDidChangeState(() => this.refresh()),
 			api.onDidOpenRepository(() => this.refresh()),
 			api.onDidCloseRepository(() => this.refresh()),
 			// Another terminal, or another folder in the same one, can mean another repo.
 			vscode.window.onDidChangeActiveTerminal(() => this.moved()),
 			vscode.window.onDidChangeTerminalShellIntegration(({ terminal }) => terminal === vscode.window.activeTerminal && this.moved()),
-			vscode.workspace.onDidChangeConfiguration(event => event.affectsConfiguration('intertwine') && this.refresh()),
+			vscode.workspace.onDidChangeConfiguration(event => {
+				if (!event.affectsConfiguration('intertwine')) return;
+				this.refresh();
+				this.fetcher.schedule();
+			}),
 		);
 		this.refresh();
 	}
@@ -89,8 +103,9 @@ export class Controller implements vscode.Disposable {
 		});
 		if (signal.aborted) return;
 		this.graph = graph;
+		if (this.view.visible) this.fetcher.follow(repo.git);
 		const repoName = this.api.repositories.length > 1 ? basename(repo.dirs.root) : undefined;
-		this.post(graph ? { type: 'graph', graph, answered, repo: repoName } : { type: 'empty', text: 'No commits yet. The graph starts with your first one.' });
+		this.post(graph ? { type: 'graph', graph, answered, repo: repoName, stale: this.fetcher.stale } : { type: 'empty', text: 'No commits yet. The graph starts with your first one.' });
 	}
 
 	private post(message: ToWebview): void {

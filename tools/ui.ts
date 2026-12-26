@@ -22,7 +22,7 @@ export async function openUi(name: ScenarioName, options: Partial<LaunchOptions>
 	await showGraph(window);
 	// Beside the graph, because a terminal in another panel tab would hide it.
 	if (terminal) {
-		await window.button('Move Terminal');
+		await (await window.graph()).getByRole('button', { name: 'Move Terminal' }).click();
 		const home = window.page.locator('.part.panel .composite-bar .action-label', { hasText: 'Terminal' });
 		await until('the Terminal to move', async () => !await home.count());
 		await window.focusTerminal();

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { FromWebview } from '../protocol.ts';
 import { GraphView } from './view.ts';
 
 /** What is on screen before a toggle. VS Code only tells `when` clauses, so keybindings and menus pass it in. */
@@ -13,8 +14,8 @@ const run = (command: string, ...args: unknown[]) => vscode.commands.executeComm
 
 const TOGGLE = 'intertwine.toggleFocusMode';
 const container = 'intertwine';
-const MOVE = 'Move Terminal';
-const offered = 'offeredTerminal';
+/** Set once the offer to move the Terminal has been answered. */
+const answered = 'terminalOfferAnswered';
 
 /** The same command under other names, because a menu can't pass arguments, only choose a command. */
 const variants: Record<string, Around> = {
@@ -51,12 +52,7 @@ export class FocusMode implements vscode.Disposable {
 			vscode.commands.registerCommand(TOGGLE, (around?: Around) => this.toggle(around)),
 			...Object.entries(variants).map(([name, around]) => vscode.commands.registerCommand(`${TOGGLE}.${name}`, () => this.toggle(around))),
 			vscode.commands.registerCommand('intertwine.moveTerminal', () => moveTerminal()),
-			view.onVisible(visible => visible && void this.offerTerminal()),
-			view.onMessage(message => {
-				if (message.type !== 'size') return;
-				this.height = message.share;
-				this.tallest = Math.max(this.tallest, message.share);
-			}),
+			view.onMessage(message => void this.hear(message)),
 		];
 	}
 
@@ -99,12 +95,17 @@ export class FocusMode implements vscode.Disposable {
 		await run('workbench.action.focusActiveEditorGroup');
 	}
 
-	/** Once, the first time the graph is seen. The layout is only changed after a yes. */
-	private async offerTerminal(): Promise<void> {
-		if (this.memory.get(offered)) return;
-		await this.memory.update(offered, true);
-		const choice = await vscode.window.showInformationMessage('Put the Terminal beside the graph, so you can see it react as you type?', MOVE, 'Not Now');
-		if (choice === MOVE) await moveTerminal();
+	private async hear(message: FromWebview): Promise<void> {
+		if (message.type === 'size') {
+			this.height = message.share;
+			this.tallest = Math.max(this.tallest, message.share);
+		} else if (message.type === 'ready' && !this.memory.get(answered)) {
+			// In the graph, not as a notification: those can go straight to the bell menu, unseen.
+			this.view.tell({ type: 'offer' });
+		} else if (message.type === 'terminal') {
+			await this.memory.update(answered, true);
+			if (message.move) await moveTerminal();
+		}
 	}
 
 	dispose(): void {

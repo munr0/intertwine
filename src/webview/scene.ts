@@ -39,7 +39,7 @@ export class Scene {
 		new ResizeObserver(() => this.draw()).observe(scroll);
 		// On the document, so keys work as soon as VS Code focuses the view, before any row has been clicked.
 		document.addEventListener('keydown', event => {
-			if (!(event.target as Element).closest('select')) this.onKey(event);
+			if (!(event.target as Element).closest('select, button')) this.onKey(event);
 		});
 		window.addEventListener('focus', () => {
 			if (document.activeElement === document.body) this.setCurrent(this.current)?.focus({ preventScroll: true });

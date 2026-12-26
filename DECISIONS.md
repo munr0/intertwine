@@ -63,7 +63,7 @@ One line each: what was chosen, and why.
 - The panel is also closed again on leaving, if it was closed before, since "reverses each step" should mean that.
 - Opening a commit from focus mode shrinks the panel, because VS Code always shows an opened editor. The next press goes back to the full graph instead of leaving, and leaving still restores the original side bars.
 - The status bar button works out whether the panel is still maximized from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
-- The offer to move the Terminal is a notification, made once, the first time the graph is seen. **Put the Terminal Beside the Graph** in the palette does it later.
+- The offer to move the Terminal is a bar at the top of the graph, until it is answered. It began as a notification, but VS Code sometimes sends those straight to the bell menu, unseen. **Put the Terminal Beside the Graph** in the palette does it later.
 - `vscode.moveViews` works in 1.151.1 too. If it fails, a message explains **View: Move View** and offers to run it.
 
 ## Live refresh
@@ -73,3 +73,11 @@ One line each: what was chosen, and why.
 - When the active terminal isn't in any open repo, the graph stays on the repo it was showing, rather than jumping to the first.
 - With more than one repo open, its name is shown beside the dropdown. Otherwise nothing would say which one the graph has followed the terminal to.
 - Checks that measure time in a real window (`timed-*`) run after all the others, two at a time.
+
+## Background fetch
+
+- Runs `git fetch --all --prune` with every way of prompting turned off: the terminal, askpass programs, Git Credential Manager, and SSH (`BatchMode`). A remote that needs a sign-in just fails, and the note appears.
+- Uses `--no-write-fetch-head`, so it can't replace a `FETCH_HEAD` that someone is about to merge.
+- Waits while a `git` command is running in a terminal, so the two don't fight over locks.
+- Opening the graph fetches, unless the last fetch was under a minute ago: focus mode and tab changes reopen it often.
+- After a failure, a `git fetch`, `pull` or `push` that works in the terminal triggers another try at once.

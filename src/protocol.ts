@@ -58,6 +58,13 @@ export interface Graph {
 	rebasing?: string;
 }
 
+/** The last background fetch failed, so remote branches may be out of date. */
+export interface Stale {
+	/** When a fetch last worked, in milliseconds since the epoch. */
+	since?: number;
+	reason: string;
+}
+
 /** Sent to the webview. */
 export type ToWebview =
 	| {
@@ -67,13 +74,18 @@ export type ToWebview =
 		answered?: number;
 		/** The repo's name, when there is more than one to choose from. */
 		repo?: string;
+		stale?: Stale;
 	}
 	/** Shown instead of a graph. */
-	| { type: 'empty'; text: string };
+	| { type: 'empty'; text: string }
+	/** Ask whether to put the Terminal beside the graph. */
+	| { type: 'offer' };
 
 /** Sent by the webview. */
 export type FromWebview =
 	| { type: 'ready' }
+	/** The answer to the offer. */
+	| { type: 'terminal'; move: boolean }
 	/** How much of the window's height the graph has, from 0 to 1. */
 	| { type: 'size'; share: number }
 	/** Open the changes of a commit. */

@@ -53,11 +53,10 @@ async function set(part: 'sideBar' | 'auxiliaryBar' | 'panel', visible: boolean,
 }
 
 check('the first time, it offers to put the Terminal beside the graph, and changes nothing until then', async () => {
-	await showGraph(window);
-	const toast = page.locator('.notifications-toasts', { hasText: 'Terminal beside the graph' });
-	await toast.waitFor();
+	const offer = (await showGraph(window)).locator('#offer');
+	await offer.waitFor();
 	assert(await page.locator('.part.panel .composite-bar', { hasText: 'Terminal' }).count(), 'the Terminal must still be where it was');
-	await window.button('Move Terminal');
+	await offer.getByRole('button', { name: 'Move Terminal' }).click();
 	await until('the Terminal beside the graph', async () => {
 		const [graph, terminal] = [await (await (await window.graph()).frameElement()).boundingBox(), await page.locator('.part.panel .terminal-wrapper.active').boundingBox()];
 		return graph && terminal && terminal.x >= graph.x + graph.width && Math.abs(terminal.y - graph.y) < 60;
@@ -66,9 +65,9 @@ check('the first time, it offers to put the Terminal beside the graph, and chang
 
 check('the offer is made only once', async () => {
 	await window.command('View: Toggle Panel Visibility');
-	await showGraph(window);
+	const graph = await showGraph(window);
 	await new Promise(resolve => setTimeout(resolve, 500));
-	equal(await page.locator('.notifications-toasts', { hasText: 'Terminal beside the graph' }).count(), 0, 'offers');
+	equal(await graph.locator('#offer').isVisible(), false, 'the offer, after an answer');
 });
 
 check('the keybinding opens focus mode and brings back exactly what was there', async () => {
@@ -135,8 +134,12 @@ check('opening a commit from focus mode shows the diff, and the next press retur
 });
 
 check('saying no to the offer leaves the layout alone, and the command still works later', async () => {
+	// Closing the graph isn't an answer.
 	await showGraph(plain.window);
-	await plain.window.button('Not Now');
+	await set('panel', false, plain.window);
+	const offer = (await showGraph(plain.window)).locator('#offer');
+	await offer.getByRole('button', { name: 'Not now' }).click();
+	equal(await offer.isVisible(), false, 'the offer, after a no');
 	const home = plain.window.page.locator('.part.panel .composite-bar .action-label', { hasText: 'Terminal' });
 	assert(await home.count(), 'the Terminal must stay where it was');
 	await plain.window.command('Intertwine: Put the Terminal Beside the Graph');

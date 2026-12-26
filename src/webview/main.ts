@@ -1,4 +1,4 @@
-import type { FromWebview, Graph, ToWebview } from '../protocol.ts';
+import type { FromWebview, Graph, Stale, ToWebview } from '../protocol.ts';
 import { layout, type LaneMemory } from '../core/layout.ts';
 import { Details } from './details.ts';
 import { byId } from './dom.ts';
@@ -52,13 +52,31 @@ function draw(): void {
 	vscode.setState({ branch, memory, open: [...open] });
 }
 
+function showStale(stale: Stale | undefined): void {
+	const time = stale?.since && new Date(stale.since).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	byId('stale').textContent = !stale ? '' : time ? `⚠ Fetch failed, last worked at ${time}` : '⚠ Fetch failed';
+	byId('stale').title = stale ? `Remote branches may be out of date.\n${stale.reason}` : '';
+}
+
+for (const [id, move] of [['move', true], ['stay', false]] as const) {
+	byId(id).addEventListener('click', () => {
+		byId('offer').hidden = true;
+		vscode.postMessage({ type: 'terminal', move });
+	});
+}
+
 window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
+	if (data.type === 'offer') {
+		byId('offer').hidden = false;
+		return;
+	}
 	graph = data.type === 'graph' ? data.graph : undefined;
 	for (const element of [byId('scroll'), document.querySelector('header')!]) element.hidden = !graph;
 	byId('empty').hidden = !!graph;
 	if (data.type === 'empty') byId('empty').textContent = data.text;
 	if (graph) {
 		switcher.update(graph, data.type === 'graph' ? data.answered : 0);
+		showStale(data.type === 'graph' ? data.stale : undefined);
 		byId('repo').textContent = data.type === 'graph' && data.repo || '';
 		byId('note').textContent = graph.operation ? `Finish or abort the ${graph.operation} to switch branches.` : graph.trunk ? '' : noTrunk(graph);
 	}

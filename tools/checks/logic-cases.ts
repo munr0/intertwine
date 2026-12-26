@@ -1,8 +1,9 @@
 // Named cases for the core that random repos don't reach: limits, missing trunks, shallow clones,
 // operations in progress, and repos with a great many refs.
 
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { quietFetch } from '../../src/core/fetch.ts';
 import { Git } from '../../src/core/git.ts';
 import { findDirs, readGraph, type GraphOptions } from '../../src/core/graph.ts';
 import type { Graph } from '../../src/protocol.ts';
@@ -177,6 +178,25 @@ check('works from a subfolder and from a linked worktree', async () => {
 	equal(graph.head.branch, 'side', 'selected');
 	assert(graph.locals.find(local => local.name === 'work')?.worktree, 'the main worktree has the other branch');
 	equal(graph.locals.find(local => local.name === 'side')?.worktree, undefined, 'its own branch is not greyed out');
+});
+
+check('a background fetch never lets SSH, or any helper, ask for something', async () => {
+	const dir = folder();
+	feature(5, 3).build(dir, { checkout: false });
+	const log = join(root, 'ssh.json').replaceAll('\\', '/');
+	const script = join(root, 'ssh.cjs').replaceAll('\\', '/');
+	writeFileSync(script, `require('fs').writeFileSync('${log}', JSON.stringify({ args: process.argv.slice(2), env: process.env })); process.exit(1);`);
+	git(dir, 'remote', 'add', 'origin', 'ssh://example.invalid/repo.git');
+	git(dir, 'config', 'core.sshCommand', `"${process.execPath.replaceAll('\\', '/')}" "${script}"`);
+	git(dir, 'config', 'core.askPass', 'should-not-run');
+	await quietFetch(new Git(dir)).then(() => { throw new Error('the fetch should have failed'); }, () => undefined);
+	const { args, env } = JSON.parse(readFileSync(log, 'utf8')) as { args: string[]; env: Record<string, string> };
+	assert(args.join(' ').includes('-o BatchMode=yes'), `SSH was run with: ${args.join(' ')}`);
+	equal([env.GIT_TERMINAL_PROMPT, env.GCM_INTERACTIVE, env.GIT_ASKPASS ?? ''], ['0', 'never', ''], 'environment');
+
+	const alone = folder();
+	feature(5, 3).build(alone, { checkout: false });
+	await quietFetch(new Git(alone));
 });
 
 check('3,000 unrelated branches do not slow it down', async () => {

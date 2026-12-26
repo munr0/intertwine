@@ -11,6 +11,7 @@ const isGit = (command: string) => /^\s*(&\s*)?(["']?)([^"'\s]*[\\/])?git(\.exe)
 /** Notices anything that may have changed the graph, and asks for a refresh. */
 export class Triggers implements vscode.Disposable {
 	private readonly refresh: () => void;
+	private readonly ran: (command: string) => void;
 	private readonly subscriptions: vscode.Disposable[];
 	private watchers: vscode.Disposable[] = [];
 	private readonly running = new Set<vscode.TerminalShellExecution>();
@@ -18,18 +19,27 @@ export class Triggers implements vscode.Disposable {
 	/** When the oldest change that is still waiting came in. */
 	private waiting = 0;
 
-	constructor(refresh: () => void) {
+	/** `ran` hears of each `git` command that worked. */
+	constructor(refresh: () => void, ran: (command: string) => void) {
 		this.refresh = refresh;
+		this.ran = ran;
 		this.subscriptions = [
 			vscode.window.onDidStartTerminalShellExecution(({ execution }) => {
 				if (isGit(execution.commandLine.value)) this.running.add(execution);
 			}),
-			vscode.window.onDidEndTerminalShellExecution(({ execution }) => {
+			vscode.window.onDidEndTerminalShellExecution(({ execution, exitCode }) => {
 				this.running.delete(execution);
-				if (isGit(execution.commandLine.value)) this.now();
+				if (!isGit(execution.commandLine.value)) return;
+				this.now();
+				if (!exitCode) this.ran(execution.commandLine.value);
 			}),
 			vscode.window.onDidCloseTerminal(() => this.running.clear()),
 		];
+	}
+
+	/** Whether a `git` command is running in a terminal. */
+	get busy(): boolean {
+		return this.running.size > 0;
 	}
 
 	/** Watches the files that change with every commit, fetch, switch and rebase. */
@@ -53,7 +63,7 @@ export class Triggers implements vscode.Disposable {
 		clearTimeout(this.timer);
 		this.timer = setTimeout(() => {
 			// A rebase moves commits one at a time. Showing each step would hide what became of them.
-			if (this.running.size && Date.now() - this.waiting < LONGEST) this.soon();
+			if (this.busy && Date.now() - this.waiting < LONGEST) this.soon();
 			else this.now();
 		}, QUIET);
 	}

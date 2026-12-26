@@ -52,7 +52,7 @@ const cores = availableParallelism();
 let failed = await runAll([npm('check-types'), npm('lint'), npm('build')], 3);
 if (!failed.length) {
 	// Windows start alongside the rest, but few at once: each needs about 1.5 GB and two cores to feel like normal use.
-	const windows = Math.max(1, Math.min(3, Math.floor(cores / 4), Math.floor(freemem() / 3e9)));
+	const windows = Math.max(1, Math.min(4, Math.floor(cores / 4), Math.floor(freemem() / 3e9)));
 	failed = (await Promise.all([
 		runAll(parts.filter(part => !part.kind), Math.max(2, Math.floor(cores / 4))),
 		runAll(parts.filter(part => part.kind === 'window'), windows),

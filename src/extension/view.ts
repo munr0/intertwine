@@ -52,6 +52,11 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		void this.view?.webview.postMessage(message);
 	}
 
+	/** For a message that only makes sense now, so it isn't kept. */
+	tell(message: ToWebview): void {
+		void this.view?.webview.postMessage(message);
+	}
+
 	dispose(): void {
 		this.registration.dispose();
 		this.messages.dispose();

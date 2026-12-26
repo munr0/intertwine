@@ -270,6 +270,19 @@
           "maximum": 200,
           "scope": "resource",
           "description": "How many trunk commits to show below the oldest one that your branches touch."
+        },
+        "intertwine.autoFetch": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Fetch from all remotes in the background while the graph is visible, so other people's work shows up by itself. Never asks for credentials."
+        },
+        "intertwine.fetchInterval": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "scope": "resource",
+          "description": "Minutes between background fetches."
         }
       }
     }

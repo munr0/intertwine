@@ -1,6 +1,13 @@
 {
 	"body": "vscode-dark",
 	"variables": {
+		"--vscode-button-background": "#0078d4",
+		"--vscode-button-border": "rgba(255, 255, 255, 0.1)",
+		"--vscode-button-foreground": "#ffffff",
+		"--vscode-button-hoverBackground": "#026ec1",
+		"--vscode-button-secondaryBackground": "rgba(0, 0, 0, 0)",
+		"--vscode-button-secondaryForeground": "#cccccc",
+		"--vscode-button-secondaryHoverBackground": "#2b2b2b",
 		"--vscode-charts-blue": "#59a4f9",
 		"--vscode-charts-green": "#89d185",
 		"--vscode-charts-orange": "#d18616",
@@ -25,6 +32,7 @@
 		"--vscode-foreground": "#cccccc",
 		"--vscode-list-hoverBackground": "#2a2d2e",
 		"--vscode-panel-background": "#181818",
+		"--vscode-textBlockQuote-background": "#2b2b2b",
 		"--vscode-widget-shadow": "rgba(0, 0, 0, 0.36)"
 	}
 }

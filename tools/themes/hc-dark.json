@@ -1,6 +1,11 @@
 {
 	"body": "vscode-high-contrast",
 	"variables": {
+		"--vscode-button-background": "#000000",
+		"--vscode-button-border": "#6fc3df",
+		"--vscode-button-foreground": "#ffffff",
+		"--vscode-button-hoverBackground": "#000000",
+		"--vscode-button-secondaryForeground": "#ffffff",
 		"--vscode-charts-blue": "#59a4f9",
 		"--vscode-charts-green": "#89d185",
 		"--vscode-charts-orange": "#ab5a00",
