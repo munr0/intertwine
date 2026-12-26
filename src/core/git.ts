@@ -9,7 +9,6 @@ const overrides = [
 	'color.ui=false',
 	'diff.noprefix=false',
 	'diff.mnemonicPrefix=false',
-	'diff.orderFile=',
 ].flatMap(value => ['-c', value]);
 
 /** Set by hooks and by some shells. They would point Git at a different repo, or change its output. */

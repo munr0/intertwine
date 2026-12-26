@@ -40,17 +40,19 @@ const scene = new Scene(byId('scroll'), {
 
 const switcher = new Switcher(byId<HTMLSelectElement>('branch'), (name, id) => vscode.postMessage({ type: 'switch', branch: name, id }));
 
-function draw(): void {
+function draw(moves: [string, string][] = []): void {
 	if (!graph) return;
 	const selected = `${graph.root}\n${graph.head.branch ?? 'HEAD'}`;
 	// Another branch gets lane 1 now, so everything is laid out afresh.
 	if (selected !== branch) memory = undefined;
 	branch = selected;
+	// A rewritten commit keeps its lane.
+	for (const [from, to] of moves) if (memory && from in memory.lanes) memory.lanes[to] = memory.lanes[from];
 	const result = layout(graph, open, memory);
 	memory = result.memory;
 	details.hide();
 	// Another repo has nothing to do with the last one, so there is nothing to follow with the eye.
-	scene.update(graph, result, graph.root !== root);
+	scene.update(graph, result, moves, graph.root !== root);
 	root = graph.root;
 	vscode.setState({ branch, memory, open: [...open] });
 }
@@ -83,7 +85,7 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 		byId('repo').textContent = data.type === 'graph' && data.repo || '';
 		byId('note').textContent = graph.operation ? `Finish or abort the ${graph.operation} to switch branches.` : graph.trunk ? '' : noTrunk(graph);
 	}
-	draw();
+	draw(data.type === 'graph' ? data.moves : []);
 });
 
 function noTrunk({ badTrunk }: Graph): string {

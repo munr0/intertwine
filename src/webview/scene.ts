@@ -24,6 +24,7 @@ export interface Handlers {
 
 /** One row and its dot, for as long as it is on screen. */
 interface Item {
+	/** Its identity, which stays the same when a rebase gives the commit a new hash. */
 	key: string;
 	row: Row;
 	/** Position, and three amounts from 0 to 1: visible, solid (not dashed) and faint. */
@@ -61,6 +62,9 @@ export class Scene {
 	private readonly colourOf = new Map<string, string>();
 	private readonly clock = new Clock();
 	private readonly items = new Map<string, Item>();
+	/** The key of each row ID on screen. */
+	private readonly keys = new Map<string, string>();
+	private made = 0;
 	private readonly lines = new Map<string, Line>();
 	/** Where the text starts. */
 	private readonly text = new Moving({ left: 0 });
@@ -84,11 +88,21 @@ export class Scene {
 		});
 	}
 
-	/** Shows a new layout. `instant` skips the animation, for a graph that has nothing to do with the last one. */
-	update(graph: Graph, result: Layout, instant = false): void {
+	/**
+	 * Shows a new layout. `moves` pairs the old and new hashes of rewritten commits. `instant` skips the
+	 * animation, for a graph that has nothing to do with the last one.
+	 */
+	update(graph: Graph, result: Layout, moves: [string, string][], instant = false): void {
 		this.graph = graph;
 		this.result = result;
 		this.pickColours(result);
+		for (const [from, to] of moves) {
+			const key = this.keys.get(from);
+			if (!key) continue;
+			this.keys.delete(from);
+			this.keys.set(to, key);
+			if (this.current === from) this.current = to;
+		}
 		this.place(instant || !this.items.size);
 	}
 
@@ -100,15 +114,17 @@ export class Scene {
 		const laneWidth = Math.min(LANE, (this.scroll.clientWidth / 3 - PAD) / width);
 		const xOf = (lane: number) => PAD + lane * laneWidth;
 		const target = new Map(rows.map((row, i) => [row.id, { x: xOf(row.lane ?? 0), y: i * ROW + ROW / 2 }]));
-		const before = new Map([...this.items].map(([key, item]) => [key, { ...item.at.now }]));
+		const places = new Map([...this.items].map(([key, item]) => [key, { ...item.at.now }]));
+		const before = (id: string) => places.get(this.keys.get(id) ?? '');
 		const byHash = new Map(this.graph.commits.map(commit => [commit.hash, commit]));
 
 		/** Where something new grows from: its fold, or else the nearest commit below it that was here before. */
 		const origin = (row: Row) => {
 			const own = target.get(row.id)!;
-			if (row.inside && before.has(row.inside)) return { x: own.x, y: before.get(row.inside)!.y };
+			const fold = row.inside && before(row.inside);
+			if (fold) return { x: own.x, y: fold.y };
 			for (let commit = row.commit; commit; commit = byHash.get(commit.parents[0])) {
-				const found = before.get(commit.hash);
+				const found = before(commit.hash);
 				if (found) return found;
 			}
 			return own;
@@ -116,10 +132,12 @@ export class Scene {
 
 		const byRow = new Map<string, Item>();
 		for (const row of rows) {
-			let item = this.items.get(row.id);
+			const key = this.keys.get(row.id) ?? `row ${++this.made}`;
+			this.keys.set(row.id, key);
+			let item = this.items.get(key);
 			if (!item) {
 				const { x, y } = origin(row);
-				item = { key: row.id, row, leaving: false, at: new Moving({ x, y, shown: 0, ...lookOf(row) }) };
+				item = { key, row, leaving: false, at: new Moving({ x, y, shown: 0, ...lookOf(row) }) };
 				this.items.set(item.key, item);
 			}
 			item.row = row;
@@ -172,6 +190,7 @@ export class Scene {
 			this.canvas.style.height = `${height}px`;
 			this.canvas.classList.remove('moving');
 			for (const map of [this.items, this.lines]) for (const [key, { leaving }] of map) if (leaving) map.delete(key);
+			for (const [id, key] of this.keys) if (!this.items.has(key)) this.keys.delete(id);
 			this.join();
 		}, instant);
 	}

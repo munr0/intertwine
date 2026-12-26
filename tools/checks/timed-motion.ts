@@ -61,4 +61,18 @@ check('commit, push and fetch are animated in a real window', async () => {
 	assertPlayed(frames, frames.map(frame => frame.dots[hash]?.scale ?? 0), 0.02, 0.98, 'the fetched commit');
 });
 
+check('a rebase slides every commit to its new place in a real window', async () => {
+	const old = git(dir, 'rev-list', 'origin/main..HEAD').split('\n');
+	const frames = await record(() => window.type('git rebase -q origin/main'));
+	const now = git(dir, 'rev-list', 'origin/main..HEAD').split('\n');
+	assert(now.length === old.length && now[0] !== old[0], 'the rebase must rewrite the commits');
+	for (const hash of now) {
+		// From the first frame on, under its new hash and in full size: it moved, it didn't come and go.
+		assert(frames.every(frame => frame.dots[hash]?.scale === 1), `${hash.slice(0, 9)} faded instead of sliding`);
+	}
+	assert(old.every(hash => !frames[0].dots[hash]), 'the old ones must not be left behind');
+	const ys = frames.map(frame => frame.dots[now[0]].y);
+	assertPlayed(frames, ys, Math.min(...ys) + 0.5, Math.max(...ys) - 0.5, 'sliding');
+});
+
 await runUi();

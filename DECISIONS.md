@@ -90,3 +90,10 @@ One line each: what was chosen, and why.
 - 420 ms, easing in and out. It eases only out when it interrupts another, so things already moving don't stop first.
 - When scrolled down, the commits in view stay put while rows come and go above. Not in the spec, but "unrelated commits stay still" should hold for someone reading further down too.
 - Motion is checked with the page's clock stopped and stepped by hand, so the numbers are exact on any machine. `timed-motion` then confirms, in real time in a real window, that the same animations play.
+
+## Rebase matching
+
+- Only commits that aren't on trunk are matched. Trunk isn't rewritten, and with every switch other parts of it come into view.
+- Patch IDs get half a second. If a diff is too big for that, or Git has already cleaned up the old commits, only the fallback is used.
+- An amend that changes both the diff and the message has no match, by the rules in SPEC section 9, so it fades instead of staying. Worth a second look: author and date alone would match it.
+- An early version set `diff.orderFile` to nothing, to undo user config. That makes `git log -p` fail, and the fallback hid it until a check for a reworded commit. `git patch-id --stable` doesn't depend on file order, so it isn't needed.

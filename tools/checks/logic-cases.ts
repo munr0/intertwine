@@ -5,6 +5,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quietFetch } from '../../src/core/fetch.ts';
 import { Git } from '../../src/core/git.ts';
+import { matchCommits } from '../../src/core/match.ts';
 import { findDirs, readGraph, type GraphOptions } from '../../src/core/graph.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
@@ -178,6 +179,39 @@ check('works from a subfolder and from a linked worktree', async () => {
 	equal(graph.head.branch, 'side', 'selected');
 	assert(graph.locals.find(local => local.name === 'work')?.worktree, 'the main worktree has the other branch');
 	equal(graph.locals.find(local => local.name === 'side')?.worktree, undefined, 'its own branch is not greyed out');
+});
+
+check('rewritten commits are matched by patch, then by author, date and subject', async () => {
+	const dir = folder();
+	const file = (text: string) => ({ files: { 'a.txt': text } });
+	const builder = new RepoBuilder().commit('T1', file('1\n2\n3\n4\n5\n6\n7\n8\n9\n')).commit('T2', { parents: ['T1'], ...file('1\n2\n3\n4\n5\n6\n7\n8\nnine\n') })
+		.commit('Same diff', { parents: ['T1'], files: { 'b.txt': 'b\n' } })
+		.commit('Conflicts', { parents: ['Same diff'], ...file('1\n2\n3\n4\n5\n6\n7\n8\n9!\n') })
+		.commit('Reworded', { parents: ['Conflicts'], files: { 'c.txt': 'c\n' } })
+		.commit('Dropped', { parents: ['Reworded'], files: { 'd.txt': 'd\n' } })
+		.branch('main', 'T2').branch('work', 'Dropped');
+	builder.head = 'work';
+	const hashes = builder.build(dir);
+	git(dir, 'commit', '-q', '--allow-empty', '-m', 'No diff');
+	const strange = ['[diff]', 'noprefix = true', 'external = nope', '[color]', 'ui = always', '[format]', 'pretty = oneline', '[log]', 'showSignature = true', ''];
+	appendFileSync(join(dir, '.git', 'config'), strange.join('\n'));
+	const before = await graphOf(dir);
+	const [none, dropped, reworded] = git(dir, 'rev-list', '-3', 'HEAD').split('\n');
+	git(dir, 'checkout', '-q', '-B', 'work', 'main');
+	git(dir, 'cherry-pick', hashes.get('Same diff')!);
+	try { git(dir, 'cherry-pick', hashes.get('Conflicts')!); } catch { /* It should. */ }
+	writeFileSync(join(dir, 'a.txt'), '1\n2\n3\n4\n5\n6\n7\n8\nnine!\n');
+	git(dir, 'add', '.');
+	git(dir, 'cherry-pick', '--continue');
+	git(dir, 'cherry-pick', reworded);
+	git(dir, 'commit', '-q', '--amend', '-m', 'Other words', '--date=2026-03-01T00:00:00Z');
+	git(dir, 'cherry-pick', '--allow-empty', none);
+	const after = await graphOf(dir);
+	const subject = (graph: Graph, hash: string) => graph.commits.find(commit => commit.hash === hash)!.subject;
+	const moves = await matchCommits(new Git(dir), before.commits, after.commits);
+	equal(moves.map(([from, to]) => `${subject(before, from)} > ${subject(after, to)}`).sort(), ['Conflicts > Conflicts', 'No diff > No diff', 'Reworded > Other words', 'Same diff > Same diff'], 'pairs');
+	assert(!moves.some(([from]) => from === dropped), 'a dropped commit has no match');
+	equal(await matchCommits(new Git(dir), after.commits, after.commits), [], 'nothing changed, nothing to match');
 });
 
 check('a background fetch never lets SSH, or any helper, ask for something', async () => {

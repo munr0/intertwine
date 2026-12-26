@@ -70,6 +70,8 @@ export type ToWebview =
 	| {
 		type: 'graph';
 		graph: Graph;
+		/** Old and new hashes of commits that were rewritten since the last graph. */
+		moves?: [from: string, to: string][];
 		/** The ID of the last switch that finished before the graph was read. */
 		answered?: number;
 		/** The repo's name, when there is more than one to choose from. */

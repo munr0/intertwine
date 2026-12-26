@@ -1,6 +1,8 @@
 // Every animation in SPEC.md, section 9, frame by frame. The graphs come from real repos and real Git
 // commands; the page's clock is stopped and moved by hand, so the numbers are exact on any machine.
 
+import { Git } from '../../src/core/git.ts';
+import { matchCommits, type Move } from '../../src/core/match.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
 import { GraphPage, graphOf, openBrowser, type Sample } from '../page.ts';
@@ -32,8 +34,8 @@ function assertTogether(sample: Sample): void {
 }
 
 /** Shows a graph, and samples every frame until all is still. */
-async function play(page: GraphPage, graph: Graph): Promise<Sample[]> {
-	await page.send({ type: 'graph', graph, answered: Infinity });
+async function play(page: GraphPage, graph: Graph, moves: Move[] = []): Promise<Sample[]> {
+	await page.send({ type: 'graph', graph, moves, answered: Infinity });
 	const samples = [await page.sample()];
 	while (samples.at(-1)!.moving) {
 		assert(samples.length < 60, 'the animation never ends');
@@ -228,6 +230,105 @@ check('when scrolled down, what you are reading stays put', async () => {
 		await small.page.clock.runFor(FRAME);
 	}
 	await small.close();
+});
+
+/** Runs a command, and plays what becomes of the graph, with rewritten commits matched. */
+async function rewrite(where: GraphPage, scenario: Scenario, act: () => void) {
+	const old = (await graphOf(scenario.dir))!;
+	await where.show(old);
+	const before = await where.sample();
+	act();
+	const graph = (await graphOf(scenario.dir))!;
+	const moves = await matchCommits(new Git(scenario.dir), old.commits, graph.commits);
+	const samples = await play(where, graph, moves);
+	return { before, moves, samples, old, graph };
+}
+
+/** The dot of one commit through a rewrite: under its old hash, then its new one. */
+function assertSlides(before: Sample, samples: Sample[], [from, to]: Move): void {
+	const dots = [before.dots[from], ...track(samples, to)];
+	assert(dots.every(dot => dot && dot.scale === 1), `${from.slice(0, 9)} must stay visible all the way`);
+	assertSmooth(dots.map(dot => dot.y), `y of ${from.slice(0, 9)}`);
+	assertSmooth(dots.map(dot => dot.x), `x of ${from.slice(0, 9)}`);
+	assert(!samples[0].dots[from], 'the old hash must be gone, not beside the new one');
+}
+
+const search = build('rebase');
+const wide = await GraphPage.open(browser, { frozen: true, height: 700 });
+
+check('rebase: every commit slides to its new place, and its line follows', async () => {
+	// Hidden by the rebase, as section 2 says, so its commit is free to move.
+	const { before, moves, samples } = await rewrite(wide, search, () => git(search.dir, 'rebase', '-q', 'origin/main'));
+	equal(moves.length, 3, 'matched commits');
+	for (const move of moves) assertSlides(before, samples, move);
+	const [oldest] = moves.find(([from]) => from === search.commits.get('F1'))!.slice(1);
+	const ends = samples.map(sample => sample.lines.find(line => line.from === oldest)!.end);
+	const old = before.lines.find(line => line.from === search.commits.get('F1'))!.end;
+	assert(near(ends[0].y, old.y), 'its line must start from the old parent');
+	assert(near(ends.at(-1)!.y, samples.at(-1)!.dots[search.commits.get('T8')!].y), 'and end at the new one');
+	assertSmooth(ends.map(end => end.y), 'the lower end of its line');
+	assertOthersCalm(before, samples);
+});
+
+check('amend: the commit stays where it is and changes its text', async () => {
+	const { before, moves, samples, graph } = await rewrite(wide, search, () => git(search.dir, 'commit', '-q', '--amend', '-m', 'Highlight every match'));
+	equal(moves.length, 1, 'matched commits');
+	assertSlides(before, samples, moves[0]);
+	assert(near(samples.at(-1)!.dots[graph.head.hash].y, before.dots[moves[0][0]].y), 'it must not move');
+	equal(await wide.page.locator(`.row[data-id="${graph.head.hash}"] .subject`).innerText(), 'Highlight every match', 'text');
+});
+
+check('drop and reorder: the dropped commit fades, and the rest slide', async () => {
+	const { before, moves, samples, old } = await rewrite(wide, search, () => {
+		const [three, two, one] = git(search.dir, 'rev-list', 'origin/main..HEAD').split('\n');
+		git(search.dir, 'reset', '-q', '--hard', 'origin/main');
+		git(search.dir, 'cherry-pick', three, one);
+		void two;
+	});
+	const bySubject = (subject: string) => old.commits.find(commit => commit.subject === subject)!.hash;
+	equal(moves.map(([from]) => from).sort(), [bySubject('Highlight every match'), bySubject('Add search box')].sort(), 'matched commits');
+	for (const move of moves) assertSlides(before, samples, move);
+	const dropped = track(samples.slice(0, -1), bySubject('Rank results'));
+	assert(rising(dropped.map(dot => -dot.scale)) && dropped.at(-1)!.scale < 0.1, 'the dropped commit must fade');
+	const y = (hash: string, sample: Sample) => sample.dots[hash].y;
+	const [first, second] = moves;
+	assert((y(first[0], before) < y(second[0], before)) !== (y(first[1], samples.at(-1)!) < y(second[1], samples.at(-1)!)), 'the two must trade places');
+});
+
+check('squash: one commit is left, and the others fade into nothing', async () => {
+	const { samples, graph, old } = await rewrite(wide, search, () => {
+		git(search.dir, 'reset', '-q', '--soft', 'origin/main');
+		git(search.dir, 'commit', '-q', '-m', 'All in one');
+	});
+	equal(graph.commits.filter(commit => !commit.trunk).length, 1, 'commits left');
+	const gone = old.commits.filter(commit => !commit.trunk).map(commit => commit.hash);
+	assert(gone.every(hash => !samples.at(-1)!.dots[hash]), 'the old ones must go');
+	assert(track(samples, graph.head.hash)[0].scale === 0 && track(samples, graph.head.hash).at(-1)!.scale === 1, 'the new one must grow in');
+});
+
+check('undoing a rebase slides the commits back', async () => {
+	const { dir } = search;
+	git(dir, 'reset', '-q', '--hard', search.commits.get('F3')!);
+	const { moves } = await rewrite(wide, search, () => git(dir, 'rebase', '-q', 'origin/main'));
+	const back = await rewrite(wide, search, () => git(dir, 'reset', '-q', '--hard', 'ORIG_HEAD'));
+	equal(back.moves.map(([from, to]) => `${to}>${from}`).sort(), moves.map(([from, to]) => `${from}>${to}`).sort(), 'the same pairs, the other way round');
+	for (const move of back.moves) assertSlides(back.before, back.samples, move);
+
+	// Someone else's commit on top of yours comes into view with it, and must grow off it.
+	git(dir, 'push', '-q', '-f', 'origin', 'search');
+	const theirs = pushFromTeammate(search.remote!, 'search', 'On top of yours');
+	git(dir, 'fetch', '-q');
+	git(dir, 'rebase', '-q', 'origin/main');
+	const again = await rewrite(wide, search, () => git(dir, 'reset', '-q', '--hard', 'ORIG_HEAD'));
+	const [yours] = again.moves.find(([, to]) => to === search.commits.get('F3'))!;
+	assert(near(again.samples[0].dots[theirs].y, again.before.dots[yours].y), 'it must start at the commit it is on');
+	// Old and new at once: each needs a dot of its own.
+	const both = await rewrite(wide, search, () => {
+		git(dir, 'branch', 'backup');
+		git(dir, 'rebase', '-q', '--onto', 'HEAD~2', 'HEAD~1');
+	});
+	const rows = await wide.page.locator('.row').count();
+	equal(rows, new Set(both.graph.commits.map(commit => commit.hash)).size, 'rows');
 });
 
 check('with reduced motion, changes apply at once', async () => {

@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { Git } from '../core/git.ts';
 import { findDirs, readGraph, type GitDirs } from '../core/graph.ts';
+import { matchCommits } from '../core/match.ts';
 import type { FromWebview, Graph, ToWebview } from '../protocol.ts';
 import { openChanges } from './diff.ts';
 import { Fetcher } from './fetcher.ts';
@@ -101,11 +102,12 @@ export class Controller implements vscode.Disposable {
 			trunkContext: settings.get<number>('trunkContext'),
 			signal,
 		});
+		const moves = graph && this.graph?.root === graph.root ? await matchCommits(repo.git, this.graph.commits, graph.commits, signal) : [];
 		if (signal.aborted) return;
 		this.graph = graph;
 		if (this.view.visible) this.fetcher.follow(repo.git);
 		const repoName = this.api.repositories.length > 1 ? basename(repo.dirs.root) : undefined;
-		this.post(graph ? { type: 'graph', graph, answered, repo: repoName, stale: this.fetcher.stale } : { type: 'empty', text: 'No commits yet. The graph starts with your first one.' });
+		this.post(graph ? { type: 'graph', graph, moves, answered, repo: repoName, stale: this.fetcher.stale } : { type: 'empty', text: 'No commits yet. The graph starts with your first one.' });
 	}
 
 	private post(message: ToWebview): void {
