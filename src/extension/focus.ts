@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import type { FromWebview } from '../protocol.ts';
-import { GraphView } from './view.ts';
+import type { GraphView } from './view.ts';
 
 /**
  * What is on screen before a toggle. VS Code only tells `when` clauses, so keybindings and menus pass it in.
@@ -40,6 +40,9 @@ interface Closed {
 }
 const remembered = 'focusMode';
 
+/** Milliseconds to wait for the graph before going on without it. */
+const LONGEST = 3000;
+
 /** The same command under other names, because a menu can't pass arguments, only choose a command. */
 const variants: Record<string, Around> = {
 	neither: { sideBar: false, auxiliaryBar: false, maximized: false },
@@ -76,14 +79,16 @@ export class FocusMode implements vscode.Disposable {
 			button,
 			vscode.commands.registerCommand(TOGGLE, (around?: Around) => this.toggle(around)),
 			...Object.entries(variants).map(([name, around]) => vscode.commands.registerCommand(`${TOGGLE}.${name}`, () => this.toggle(around))),
-			vscode.commands.registerCommand('intertwine.moveTerminal', () => moveTerminal()),
+			vscode.commands.registerCommand('intertwine.moveTerminal', () => moveTerminal(view)),
 			view.onMessage(message => void this.hear(message)),
 		];
 	}
 
 	/** One at a time, so a double press can't leave things half way. */
 	private toggle(around: Around = {}): Promise<unknown> {
-		return this.busy = this.busy.catch(() => undefined).then(() => {
+		return this.busy = this.busy.catch(() => undefined).then(async () => {
+			// Then what is known about the size has to be up to date.
+			if (around.maximized === undefined && this.view.visible) await this.hears(() => false, 0);
 			const maximized = around.maximized ?? this.seemsMaximized();
 			return this.closed && maximized && this.view.visible ? this.leave(around.typing) : this.enter(around, maximized);
 		});
@@ -103,12 +108,11 @@ export class FocusMode implements vscode.Disposable {
 		// Coming back after opening a commit: still bring back what was closed the first time.
 		const { closed } = this;
 		const { visible } = this.view;
-		if (!visible) this.view.focused = false;
 		if (around.sideBar === undefined || around.auxiliaryBar === undefined) {
 			// The graph has to be there to be measured.
 			if (!visible) this.size.width = 0;
 			await this.view.focus();
-			await until(() => this.size.width > 0, 3000);
+			await until(() => this.size.width > 0, LONGEST);
 		}
 		const sideBar = await this.close('workbench.action.closeSidebar', around.sideBar);
 		const auxiliaryBar = await this.close('workbench.action.closeAuxiliaryBar', around.auxiliaryBar);
@@ -144,7 +148,7 @@ export class FocusMode implements vscode.Disposable {
 			await run('workbench.action.terminal.focus');
 		} else if (inGraph) {
 			// Never into a file unless that is where it came from: the next thing typed may be a Git command.
-			await run(typing === false && now === false && !maximized ? 'workbench.action.focusActiveEditorGroup' : `${GraphView.id}.focus`);
+			await (typing === false && now === false && !maximized ? run('workbench.action.focusActiveEditorGroup') : this.view.focus());
 		} else if (vscode.window.activeTerminal) {
 			// It was in the Terminal beside the graph. A click on the button has taken it from there.
 			await run('workbench.action.terminal.focus');
@@ -157,24 +161,36 @@ export class FocusMode implements vscode.Disposable {
 	private async close(command: string, known: boolean | undefined): Promise<boolean> {
 		const { width } = this.size;
 		await run(command);
-		return known ?? await until(() => this.size.width > width + 2, 300);
+		return known ?? await this.hears(() => this.size.width > width + 2, 300);
 	}
 
 	/** Opens a side bar by its toggle, which leaves the focus alone. If it was open by now, that closes it, so do it again. */
 	private async open(toggle: string): Promise<void> {
 		const { width } = this.size;
 		await run(toggle);
-		await until(() => Math.abs(this.size.width - width) > 2, 300);
+		await this.hears(() => Math.abs(this.size.width - width) > 2, 300);
 		if (this.size.width > width + 2) await run(toggle);
 	}
 
 	/** In older versions, just opening the command palette can do this already, and then the toggle does the opposite. */
 	private async unmaximize(tallest: number): Promise<void> {
 		await run('workbench.action.toggleMaximizedPanel');
-		await until(() => !this.isTall(tallest), 500);
+		await this.hears(() => !this.isTall(tallest), 500);
 		// That may have been from before the toggle, with another change still on its way.
 		await this.settled();
 		if (this.isTall(tallest)) await run('workbench.action.toggleMaximizedPanel');
+	}
+
+	/**
+	 * Waits for the graph to report a change, and says whether it did. It has at least `shortest` milliseconds, and always
+	 * the time that it takes to answer twice: on a slow computer, a change of size can take a second to come through.
+	 */
+	private async hears(change: () => boolean, shortest: number): Promise<boolean> {
+		let answered = false;
+		void this.view.answer().then(() => this.view.answer()).then(() => { answered = true; });
+		const start = Date.now();
+		await until(() => change() || answered && Date.now() - start > shortest, LONGEST);
+		return change();
 	}
 
 	private settled(): Promise<boolean> {
@@ -185,7 +201,7 @@ export class FocusMode implements vscode.Disposable {
 	private async maximize(sure: boolean): Promise<boolean> {
 		const { height } = this.size;
 		await run('workbench.action.toggleMaximizedPanel');
-		await until(() => Math.abs(this.size.height - height) > 2, 500);
+		await this.hears(() => Math.abs(this.size.height - height) > 2, 500);
 		await this.settled();
 		if (sure || this.size.height >= height) return true;
 		await run('workbench.action.toggleMaximizedPanel');
@@ -207,7 +223,7 @@ export class FocusMode implements vscode.Disposable {
 			this.view.tell({ type: 'offer' });
 		} else if (message.type === 'terminal') {
 			await this.context.globalState.update(answered, true);
-			if (message.move) await moveTerminal();
+			if (message.move) await moveTerminal(this.view);
 		}
 	}
 
@@ -222,11 +238,11 @@ async function until(done: () => boolean, longest: number): Promise<boolean> {
 	return true;
 }
 
-async function moveTerminal(): Promise<void> {
+async function moveTerminal(view: GraphView): Promise<void> {
 	try {
 		// Not documented, so be ready for it to go away.
 		await run('vscode.moveViews', { viewIds: ['terminal'], destinationId: `workbench.view.extension.${container}` });
-		await run(`${GraphView.id}.focus`);
+		await view.focus();
 		await run('terminal.focus');
 	} catch {
 		const how = 'View: Move View';

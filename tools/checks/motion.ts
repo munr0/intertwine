@@ -294,8 +294,14 @@ function assertJoins(before: Sample, samples: Sample[], [from, to]: Move): void 
 }
 
 function assertMoves({ before, samples, moves, graph }: Awaited<ReturnType<typeof rewrite>>): void {
-	// An old copy that was in a fold has no place of its own to go back into, so then your commit simply takes over.
-	for (const move of moves) (graph.commits.some(commit => commit.hash === move[0]) ? assertSplits : before.dots[move[1]] ? assertJoins : assertSlides)(before, samples, move);
+	const there = new Set(graph.commits.map(commit => commit.hash));
+	for (const move of moves) {
+		const [from, to] = move;
+		if (there.has(from)) assertSplits(before, samples, move);
+		else if (before.dots[to]) assertJoins(before, samples, move);
+		// Also when the old copy was in a fold: it has no place of its own to go back into, so your commit simply takes over.
+		else assertSlides(before, samples, move);
+	}
 }
 
 const search = build('rebase');

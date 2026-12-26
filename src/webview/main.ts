@@ -79,6 +79,11 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 		byId('offer').hidden = false;
 		return;
 	}
+	if (data.type === 'ping') {
+		// The first frame can still be from before a change of size.
+		requestAnimationFrame(() => requestAnimationFrame(() => vscode.postMessage({ type: 'pong', id: data.id })));
+		return;
+	}
 	if (data.type === 'opened') {
 		scene.markOpened(data.hash);
 		return;

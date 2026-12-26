@@ -15,8 +15,10 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 	private view?: vscode.WebviewView;
 	private last?: ToWebview;
 	/** Whether the keyboard is in the graph, and when that last changed. */
-	focused = false;
+	private inFocus = false;
 	focusChanged = 0;
+
+	private pings = 0;
 
 	readonly onMessage = this.messages.event;
 	readonly onVisible = this.visibility.event;
@@ -30,6 +32,10 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		return this.view?.visible ?? false;
 	}
 
+	get focused(): boolean {
+		return this.inFocus;
+	}
+
 	resolveWebviewView(view: vscode.WebviewView): void {
 		this.view = view;
 		const { webview } = view;
@@ -37,15 +43,20 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		const subscriptions = [
 			webview.onDidReceiveMessage((message: FromWebview) => {
 				if (message.type === 'focus') {
-					this.focused = message.here;
+					this.inFocus = message.here;
 					this.focusChanged = Date.now();
 				}
 				if (message.type === 'ready' && this.last) void webview.postMessage(this.last);
 				this.messages.fire(message);
 			}),
-			view.onDidChangeVisibility(() => this.visibility.fire(view.visible)),
+			view.onDidChangeVisibility(() => {
+				// A page that is hidden is gone, and can't say that it lost the keyboard.
+				if (!view.visible) this.inFocus = false;
+				this.visibility.fire(view.visible);
+			}),
 			view.onDidDispose(() => {
 				this.view = undefined;
+				this.inFocus = false;
 				for (const subscription of subscriptions) subscription.dispose();
 				this.visibility.fire(false);
 			}),
@@ -65,7 +76,6 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 	 * that is done, if it can be known.
 	 */
 	async keepFocus(loaded = () => true): Promise<void> {
-		if (!this.visible) this.focused = false;
 		await this.focus();
 		for (let tries = 0, kept = 0; tries < 8 && (kept < 2 || !loaded()); tries++) {
 			await sleep(250);
@@ -76,6 +86,23 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 				await this.focus();
 			}
 		}
+	}
+
+	/** Waits for the page to answer, so for everything that it had to say before. On a slow computer that takes longer. */
+	answer(): Promise<void> {
+		const id = ++this.pings;
+		return new Promise(resolve => {
+			const done = () => {
+				for (const subscription of subscriptions) subscription.dispose();
+				resolve();
+			};
+			const subscriptions = [
+				this.onMessage(message => message.type === 'pong' && message.id === id && done()),
+				// Then there is nobody left to answer.
+				this.onVisible(visible => !visible && done()),
+			];
+			this.tell({ type: 'ping', id });
+		});
 	}
 
 	post(message: ToWebview): void {

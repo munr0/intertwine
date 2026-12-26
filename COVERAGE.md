@@ -61,6 +61,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | It works out what was open whatever started it, and leaves a maximized panel so | Done | `ui-focus` "the command palette, the view button and the status bar button do the same", `ui-focus` "a panel that was maximized already is left so, and the side bars come back" |
 | It never moves the keyboard from the Terminal into a file | Done | `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
 | `Ctrl+Alt+G` | Done | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there" |
+| Focus mode also works on a slow computer | Done | `ui-focus` "a slow computer gets the time it needs" |
 | The shortcut works from the Terminal | Done; on Linux only CI can tell | `documents` "every shortcut also works from the Terminal", `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
 | `Cmd+Alt+G` on macOS | Done, never pressed on a Mac | `documents` "every keybinding has its macOS form" |
 | Status bar button, title bar button, command palette | Done | `ui-focus` "the command palette, the view button and the status bar button do the same" |

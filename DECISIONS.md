@@ -109,7 +109,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 44 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 46 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -181,7 +181,7 @@ After the critics' last question, why a rebase hides your own `origin/` branch a
 - **Your branch's remote copy is always shown**, whatever they still have in common, and so are the branches that share its commits. One rule, instead of working out after a reload why the two differ.
 - A branch that follows some other branch, such as one made from `origin/develop`, doesn't count that as its remote copy. The names have to match.
 - **Old copies fold into one row.** Two are enough, since they repeat what is on screen already. A copy is recognised by patch ID, or by author and date if your version is the newer one. If theirs is newer and differs, someone changed your commit, and that has to be seen.
-- The remote copy has the colour of your branch, and the lane next to it.
+- The remote copy has the colour of your branch, and the lane next to it, also when another branch is on the same commit.
 - **A rebased commit splits**: the row that was there goes on as your new version, and a twin of it stays behind as the old copy. Both are there from the first frame, in the same place.
 - Known limit: commits that were never pushed leave nothing behind, so a branch stacked on those still disappears when you rebase.
 - The mark on the open commit is found by the name of the diff's tab, which also works after a reload.
@@ -191,5 +191,6 @@ After the critics' last question, why a rebase hides your own `origin/` branch a
 ## From the first runs on CI
 
 - **On Linux, the focus mode shortcut did nothing while the keyboard was in the Terminal**: the shell got the key. VS Code only holds back commands on its own list, so the manifest adds ours to the default of `terminal.integrated.commandsToSkipShell`. On Windows, the terminal ignores `Ctrl+Alt` with a letter, so nothing here could show it. Known limit: someone who has set that list themselves has to add `intertwine.toggleFocusMode` to it.
+- **On a slow computer, focus mode could forget a side bar, or undo its own step.** It learns what is open from how the graph changes size, and waited a fixed 0.3 to 0.5 seconds for that. It now also waits until the page has answered twice, so a slow computer gets as long as it needs, up to 3 seconds. `ui-focus` checks that by making the page slow.
 - `verify` downloads both versions of VS Code before it starts any window. Two parts that downloaded the same one at once broke each other.
-- `ui-focus` clicked in the Terminal while the window was still changing, and the keyboard could go elsewhere a moment later. It now lets the window settle first, as a person would.
+- `ui-focus` clicked in the Terminal while the window was still changing, and the keyboard could go elsewhere a moment later. It now lets the window settle first, as a person would. For the same reason, `ui-view` lets a diff load before it opens a menu: a diff that takes the keyboard closes it.

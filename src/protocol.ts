@@ -51,8 +51,8 @@ export interface Graph {
 	/** `branch` is missing when HEAD is detached. */
 	head: { hash: string; branch?: string };
 	trunk?: Branch;
-	/** The name of your branch's remote copy, such as `origin/login`. */
-	counterpart?: string;
+	/** Your branch's remote copy, such as `origin/login`. */
+	counterpart?: Branch;
 	/** The trunk setting, when it names a branch that doesn't exist. */
 	badTrunk?: string;
 	/** Every branch that is shown, including trunk and the selected one. */
@@ -94,7 +94,9 @@ export type ToWebview =
 	/** The commit whose changes can be seen in the editor, if there is one. */
 	| { type: 'opened'; hash?: string }
 	/** Ask whether to put the Terminal beside the graph. */
-	| { type: 'offer' };
+	| { type: 'offer' }
+	/** Ask for a sign of life, once the page has drawn whatever came before. */
+	| { type: 'ping'; id: number };
 
 /** Sent by the webview. */
 export type FromWebview =
@@ -103,6 +105,8 @@ export type FromWebview =
 	| { type: 'terminal'; move: boolean }
 	/** The size of the view, whenever it changes. `share` is how much of the window's height it has, from 0 to 1. */
 	| { type: 'size'; width: number; height: number; share: number }
+	/** The answer to a `ping`. */
+	| { type: 'pong'; id: number }
 	/** The keyboard came to the graph, or left it. */
 	| { type: 'focus'; here: boolean }
 	/** Open the repo that the last message named, in VS Code. */

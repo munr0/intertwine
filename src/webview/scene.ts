@@ -1,7 +1,7 @@
 // Draws a layout. Lines and dots are SVG; the text of each row is HTML, for ellipses and keyboard focus.
 
 import { select, type Selection } from 'd3-selection';
-import { edgePath, ROW, SELECTED, TRUNK, type Edge, type Fold, type Layout, type Row } from '../core/layout.ts';
+import { edgePath, ROW, REMOTE, SELECTED, TRUNK, type Edge, type Fold, type Layout, type Row } from '../core/layout.ts';
 import type { Branch, Commit, Graph } from '../protocol.ts';
 import { byId, el } from './dom.ts';
 import { Clock, Moving } from './motion.ts';
@@ -33,6 +33,8 @@ interface Item {
 	/** Position, and three amounts from 0 to 1: visible, solid (not dashed) and faint. */
 	at: Moving<{ x: number; y: number; shown: number; solid: number; faint: number }>;
 	leaving: boolean;
+	/** The row it goes into when it leaves: its old copy, when a rebase is undone. */
+	home?: string;
 }
 
 /** One line, from a commit to a parent. */
@@ -107,22 +109,21 @@ export class Scene {
 		this.graph = graph;
 		this.result = result;
 		this.pickColours(result);
-		const stays = new Set(moves.length ? graph.commits.map(commit => commit.hash) : []);
+		const stays = new Set(graph.commits.map(commit => commit.hash));
 		const twins = new Map<Item, Item>();
-		const homes = new Map<string, string>();
 		for (const [from, to] of moves) {
 			const key = this.keys.get(from);
 			if (!key) continue;
+			const item = this.items.get(key)!;
+			if (this.current === from) this.current = to;
 			// Back into an old copy, which is on screen already.
 			if (shown.has(to)) {
-				homes.set(from, to);
-				if (this.current === from) this.current = to;
+				item.home = to;
 				continue;
 			}
-			if (stays.has(from)) twins.set(this.items.get(key)!, this.twin(key, from));
+			if (stays.has(from)) twins.set(item, this.twin(item, from));
 			else this.keys.delete(from);
 			this.keys.set(to, key);
-			if (this.current === from) this.current = to;
 		}
 		// The lines down from what is left behind stay too.
 		for (const line of [...this.lines.values()]) {
@@ -130,15 +131,14 @@ export class Scene {
 			if (!from) continue;
 			const to = twins.get(line.to) ?? line.to;
 			const key = lineKey(line.edge, from, to);
-			this.lines.set(key, { ...line, key, from, to, at: new Moving({ ...line.at.now }) });
+			this.lines.set(key, { ...line, key, from, to, at: new Moving(line.at.now) });
 		}
-		this.place(instant || !this.items.size, homes);
+		this.place(instant || !this.items.size);
 	}
 
 	/** Leaves an old copy of a commit where it is, when its row and dot go on as your new version. */
-	private twin(key: string, id: string): Item {
-		const { row, at } = this.items.get(key)!;
-		const twin: Item = { key: `row ${++this.made}`, row, leaving: false, at: new Moving({ ...at.now }) };
+	private twin({ row, at }: Item, id: string): Item {
+		const twin: Item = { key: `row ${++this.made}`, row, leaving: false, at: new Moving(at.now) };
 		this.items.set(twin.key, twin);
 		this.keys.set(id, twin.key);
 		return twin;
@@ -146,11 +146,13 @@ export class Scene {
 
 	markOpened(hash: string | undefined): void {
 		this.opened = hash;
-		this.rows.selectAll<HTMLElement, Item>('.row').call(rows => this.showOpened(rows));
+		this.showOpened();
 	}
 
-	private showOpened(rows: Selection<HTMLElement, Item, HTMLElement, unknown>): void {
-		rows.classed('opened', item => item.row.id === this.opened).attr('aria-current', item => item.row.id === this.opened || null);
+	private showOpened(): void {
+		this.rows.selectAll<HTMLElement, Item>('.row')
+			.classed('opened', item => item.row.id === this.opened)
+			.attr('aria-current', item => item.row.id === this.opened || null);
 	}
 
 	/** However many lanes there are, they never take more than a third of the width. `undefined` when there is nothing to draw, or nowhere. */
@@ -160,7 +162,7 @@ export class Scene {
 	}
 
 	/** Gives everything its new place, and sets it moving. */
-	private place(instant: boolean, homes = new Map<string, string>()): void {
+	private place(instant: boolean): void {
 		const laneWidth = this.laneWidth = this.fitLanes();
 		if (laneWidth === undefined) return;
 		const { rows, edges, width, folded } = this.result!;
@@ -197,6 +199,7 @@ export class Scene {
 			}
 			item.row = row;
 			item.leaving = false;
+			item.home = undefined;
 			item.at.aim({ ...target.get(row.id)!, shown: 1, ...lookOf(row) });
 			byRow.set(row.id, item);
 		}
@@ -204,8 +207,8 @@ export class Scene {
 			if (byRow.get(item.row.id) === item) continue;
 			item.leaving = true;
 			// Folded commits go into their fold, and undone ones into their old copy. The rest fade where they are.
-			const home = homes.get(item.row.id) ?? item.row.id;
-			item.at.aim({ shown: 0, ...target.get(folded.get(home) ?? homes.get(item.row.id) ?? '') });
+			const { home, row } = item;
+			item.at.aim({ shown: 0, ...target.get(folded.get(home ?? row.id) ?? home ?? '') });
 		}
 
 		const kept = new Set<Line>();
@@ -324,8 +327,8 @@ export class Scene {
 				if (item.leaving && all[i].dataset.key) return;
 				all[i].style.setProperty('--line', this.colour(item.row.line));
 				fill(all[i], item.row, graph, names.get(item.row.fold?.tip ?? item.row.id) ?? []);
-			})
-			.call(rows => this.showOpened(rows));
+			});
+		this.showOpened();
 
 		if (gone) {
 			this.focus(this.current);
@@ -454,7 +457,7 @@ export class Scene {
 		for (const line of this.colourOf.keys()) if (!lines.has(line)) this.colourOf.delete(line);
 		for (const line of lines) {
 			if (line === TRUNK || line === '') this.colourOf.set(line, 'trunk');
-			else if (line === SELECTED || line === this.graph?.counterpart) this.colourOf.set(line, 'selected');
+			else if (line === SELECTED || line === REMOTE) this.colourOf.set(line, 'selected');
 			else if (!this.colourOf.has(line)) {
 				const name = line.replace(/^[^/]+\//, '');
 				const start = [...name].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) >>> 0, 7) % colours.length;

@@ -129,23 +129,24 @@ const minus = (a: Set<string>, b: Set<string>) => new Set([...a].filter(item => 
 
 /** The remote branch with the name of yours, from `origin` if there is a choice. No random repo sets one to follow. */
 export function remoteOf(refs: string[], selected: string): string | undefined {
-	const name = selected.replace('refs/heads/', '');
-	const found = name ? refs.filter(ref => ref.startsWith('refs/remotes/') && ref.split('/').slice(3).join('/') === name) : [];
-	return found.find(ref => ref.startsWith('refs/remotes/origin/')) ?? found[0];
+	return ['origin', 'fork'].map(remote => selected.replace('refs/heads/', `refs/remotes/${remote}/`)).find(ref => refs.includes(ref));
+}
+
+/** These commits and everything below them. */
+function reachable(parents: Map<string, string[]>, ...from: string[]): Set<string> {
+	const seen = new Set<string>();
+	for (const queue = [...from]; queue.length;) {
+		const hash = queue.pop()!;
+		if (seen.has(hash)) continue;
+		seen.add(hash);
+		queue.push(...parents.get(hash)!);
+	}
+	return seen;
 }
 
 /** The definitions in SPEC.md worked out from the raw commit graph, with no Git process at all. */
 export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, string>, head: string, context: number, trunk: string | undefined, selected: string): Answer {
-	const reach = (...from: string[]) => {
-		const seen = new Set<string>();
-		for (const queue = [...from]; queue.length;) {
-			const hash = queue.pop()!;
-			if (seen.has(hash)) continue;
-			seen.add(hash);
-			queue.push(...parents.get(hash)!);
-		}
-		return seen;
-	};
+	const reach = (...from: string[]) => reachable(parents, ...from);
 	const onTrunk = trunk ? reach(hashes.get(trunk)!) : new Set<string>();
 	const remote = remoteOf([...hashes.keys()], selected);
 	const yours = [head, ...remote ? [hashes.get(remote)!] : []];
@@ -188,30 +189,20 @@ export function graphOfHistory(history: History, context = 10): Graph {
 	const branch = (ref: string): Branch => ({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), hash: history.refs.get(ref)!, remote: ref.startsWith('refs/remotes/') });
 	const branches = [...answer.shown].sort().map(branch);
 	const base = { email: 'sam@example.com', date: 1767603600, committed: 1767603600 };
-	const behind = new Set<string>();
-	if (history.copies && answer.remote) {
-		const below = (from: string, found: Set<string>) => {
-			for (const queue = [from]; queue.length;) {
-				const name = queue.pop()!;
-				if (!found.has(name) && found.add(name)) queue.push(...parents.get(name)!);
-			}
-			return found;
-		};
-		const here = below(head, new Set());
-		for (const name of below(history.refs.get(answer.remote)!, new Set())) if (!here.has(name) && answer.own.has(name) && Number(/\d+/.exec(name)) % 5) behind.add(name);
-	}
+	const theirs = history.copies && answer.remote ? minus(reachable(parents, history.refs.get(answer.remote)!), reachable(parents, head)) : new Set<string>();
+	const isCopy = (name: string) => theirs.has(name) && answer.own.has(name) && Number(/\d+/.exec(name)) % 5 > 0;
 	const commits = history.commits.filter(commit => answer.expected.has(commit.name)).map((commit): Commit => ({
 		...base, hash: commit.name, author: commit.author, subject: `${commit.name} ${commit.message.split('\n')[0]}`, message: commit.message,
 		parents: [...new Set(commit.parents.flatMap((parent, i) => answer.expected.has(parent) ? parent : i ? [] : 'gap:end'))],
 		hidden: commit.parents.filter((parent, i) => i && !answer.expected.has(parent)).length || undefined,
 		sync: answer.localOnly.has(commit.name) ? 'local' : answer.remoteOnly.has(commit.name) ? 'remote' : 'both', trunk: !answer.own.has(commit.name),
-		context: answer.context.has(commit.name) || undefined, copy: behind.has(commit.name) ? head : undefined,
+		context: answer.context.has(commit.name) || undefined, copy: isCopy(commit.name) ? head : undefined,
 	}));
 	if (commits.some(commit => commit.parents.includes('gap:end'))) {
 		commits.push({ ...base, hash: 'gap:end', author: '', subject: '', message: '', parents: [], sync: 'both', trunk: true, gap: {} });
 	}
 	return {
-		root: 'C:/project', head: { hash: head, branch: history.detached ? undefined : history.head }, trunk: trunk && branch(trunk), counterpart: answer.remote && branch(answer.remote).name, branches,
+		root: 'C:/project', head: { hash: head, branch: history.detached ? undefined : history.head }, trunk: trunk && branch(trunk), counterpart: answer.remote && branch(answer.remote), branches,
 		commits: inOrder(commits, [head, ...answer.remote ? [history.refs.get(answer.remote)!] : [], ...branches.filter(item => item.name !== (trunk && branch(trunk).name)).map(item => item.hash)]),
 		locals: [...history.refs.keys()].filter(ref => ref.startsWith('refs/heads/')).map(ref => ({ name: ref.slice(11) })),
 	} as Graph;

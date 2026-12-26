@@ -2,7 +2,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
-import { openUi, runUi, showGraph } from '../ui.ts';
+import { openUi, runUi, showGraph, steady } from '../ui.ts';
 import { OLDEST, until, type Window } from '../vscode.ts';
 
 const [main, plain] = await Promise.all([openUi('team', { show: false }), openUi('team', { show: false })]);
@@ -25,16 +25,8 @@ const tabs = () => page.locator('.tabs-container .tab .label-name').allInnerText
  * Waits for the layout, the tabs and the focus to stay the same for half a second. While an editor is still opening or
  * closing, VS Code un-maximizes the panel by itself; no person presses a key that soon.
  */
-async function settled(): Promise<void> {
-	const look = async () => JSON.stringify([await parts(window), await tabs(), await page.title(), await page.evaluate(() => document.activeElement?.className)]);
-	let last = await look();
-	let since = Date.now();
-	await until('the window to settle', async () => {
-		const now = await look();
-		if (now !== last) since = Date.now();
-		last = now;
-		return Date.now() - since > 500;
-	});
+function settled(): Promise<void> {
+	return steady('the window to settle', async () => [await parts(window), await tabs(), await page.title(), await page.evaluate(() => document.activeElement?.className)]);
 }
 const graphHasFocus = (where = window) => until('focus in the graph', () => where.graphFocused());
 const inFocus = { sideBar: false, auxiliaryBar: false, panel: true, editor: false, maximized: true };
@@ -179,6 +171,29 @@ check('a panel that was maximized already is left so, and the side bars come bac
 		await settled();
 		await maximize(false);
 	}
+});
+
+check('a slow computer gets the time it needs', async () => {
+	await openFile();
+	const before = { sideBar: true, auxiliaryBar: true };
+	await arrange(before);
+	const graph = await showGraph(window);
+	await settled();
+	// Every change of size takes the page most of a second, as on a busy computer.
+	await graph.evaluate(() => {
+		const slow = () => { for (const end = performance.now() + 800; performance.now() < end;); };
+		addEventListener('resize', slow, { capture: true });
+		addEventListener('quick', () => removeEventListener('resize', slow, { capture: true }), { once: true });
+	});
+	for (const press of [presses['status bar'], presses.keybinding]) {
+		await press();
+		await shows('focus mode', inFocus);
+		await settled();
+		await press();
+		await shows('the layout to come back', { ...before, panel: true, editor: true, maximized: false });
+		await settled();
+	}
+	await graph.evaluate(() => dispatchEvent(new Event('quick')));
 });
 
 check('leaving never moves the keyboard from the Terminal into a file', async () => {

@@ -37,7 +37,8 @@ export async function findDirs(git: Git): Promise<GitDirs | undefined> {
 
 /** `undefined` when there are no commits yet. With a `cache`, the same object as last time when nothing has changed. */
 export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions = {}): Promise<Graph | undefined> {
-	const { limit = 500, cache, signal } = options;
+	const { limit = 500, cache = {}, signal } = options;
+	const patches = cache.patches ??= new Map();
 	// VS Code only warns about a setting that is out of range.
 	const trunkContext = Math.max(0, Math.floor(options.trunkContext ?? 10));
 	const run = (args: string[], input?: string[]) => git.lines(args, { signal, input });
@@ -52,7 +53,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const shallow = readShallow(dirs.common);
 	// Commits never change, so the same refs and settings always give the same graph.
 	const key = JSON.stringify([position, refLines, operation, onBranch, shallow, options.trunk, trunkContext, limit]);
-	if (cache?.graph && cache.key === key) return cache.graph;
+	if (cache.graph && cache.key === key) return cache.graph;
 
 	const refs = parseRefs(refLines);
 	const [head, headRef] = position.split('\n');
@@ -63,7 +64,8 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const moving = refs.find(ref => ref.full === `refs/heads/${onBranch}`);
 	const yourBranch = moving ?? refs.find(ref => ref.full === headRef);
 	const counterpart = yourBranch && findCounterpart(refs, yourBranch);
-	const yours = [head, ...moving ? [moving.hash] : [], ...counterpart ? [counterpart.hash] : []];
+	const mine = [head, ...moving ? [moving.hash] : []];
+	const yours = [...mine, ...counterpart ? [counterpart.hash] : []];
 	// Related branches: any that contain one of the selected branch's own commits. If a branch has one of
 	// those commits it also has the oldest one below it, so only those need testing, all in one process.
 	const own = trunk ? await run(['rev-list', '--parents', ...yours, `^${trunk.hash}`]) : [];
@@ -73,7 +75,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		const isTrunk = ref.full === trunk?.full;
 		const shown = isTrunk || ref.full === headRef || (related.has(ref.full) && !ref.symref)
 			|| ref === moving || ref === counterpart;
-		if (shown) branches.push({ name: ref.name, hash: ref.hash, remote: ref.remote });
+		if (shown) branches.push(toBranch(ref));
 	}
 
 	const tips = [...new Set([head, ...branches.map(branch => branch.hash)])];
@@ -88,7 +90,9 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const cutOff = commits.length > limit;
 	if (cutOff) commits.length = limit;
 
-	if (counterpart) await markCopies(git, commits, yours.slice(0, -1), counterpart.hash, cache, signal);
+	// Takes about as long as reading trunk, so it runs beside that. Awaited below; until then, a failure isn't an unhandled one.
+	const marked = counterpart && markCopies(git, commits, mine, counterpart.hash, patches, signal);
+	marked?.catch(() => undefined);
 
 	const gaps: Commit[] = [];
 	/** Where the branch commits that were cut off lead to, and how many there are in all. */
@@ -104,8 +108,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 			touched = lines.filter(line => line.startsWith('-')).map(line => line.slice(1));
 			total = lines.length - touched.length;
 		}
-		const offTrunk = new Set(own.map(line => line.split(' ', 1)[0]));
-		touched.push(...yours.filter(hash => !offTrunk.has(hash)));
+		touched.push(...yours.filter(hash => !own.some(line => line.startsWith(hash))));
 		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
 		commits.push(...line.commits);
 		gaps.push(...line.gaps);
@@ -123,11 +126,12 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const all = [...commits, ...gaps];
 	connect(all, gaps, new Set(shallow));
 	for (const commit of all) commit.sync = syncOf(commit.hash.replace(/^gap:/, ''));
+	await marked;
 	const graph: Graph = {
 		root: dirs.root,
 		head: { hash: head, branch: branchName },
-		trunk: trunk && { name: trunk.name, hash: trunk.hash, remote: trunk.remote },
-		counterpart: counterpart?.name,
+		trunk: trunk && toBranch(trunk),
+		counterpart: counterpart && toBranch(counterpart),
 		badTrunk: trunk ? undefined : options.trunk || undefined,
 		branches,
 		commits: inOrder(all, [head, ...counterpart ? [counterpart.hash] : [], ...branches.filter(branch => branch.name !== trunk?.name).map(branch => branch.hash)]),
@@ -138,9 +142,11 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		operation,
 		onBranch: moving?.name,
 	};
-	if (cache && !signal?.aborted) Object.assign(cache, { key, graph });
+	if (!signal?.aborted) Object.assign(cache, { key, graph });
 	return graph;
 }
+
+const toBranch = ({ name, hash, remote }: Ref): Branch => ({ name, hash, remote });
 
 function listRefs(git: Git, signal?: AbortSignal): Promise<string[]> {
 	const format = ['refname', 'objectname', 'objecttype', 'symref', 'committerdate:unix', 'worktreepath', 'upstream'].map(field => `%(${field})`).join('%00');
@@ -160,11 +166,11 @@ function parseRefs(lines: string[]): Ref[] {
 function findCounterpart(refs: Ref[], branch: Ref): Ref | undefined {
 	const remote = refs.filter(ref => ref.remote && !ref.symref && ref.name.endsWith(`/${branch.name}`));
 	return remote.find(ref => ref.full === branch.upstream) ?? remote.find(ref => ref.name === `origin/${branch.name}`)
-		?? remote.find(ref => ref.name.indexOf('/') === ref.name.length - branch.name.length - 1);
+		?? remote.find(ref => ref.name.replace(/^[^/]+\//, '') === branch.name);
 }
 
 /** Marks the commits on your remote branch that you have in another version, such as from before a rebase. */
-async function markCopies(git: Git, commits: Commit[], yours: string[], remote: string, cache?: GraphCache, signal?: AbortSignal): Promise<void> {
+async function markCopies(git: Git, commits: Commit[], yours: string[], remote: string, patches: PatchIds, signal?: AbortSignal): Promise<void> {
 	const byHash = new Map(commits.map(commit => [commit.hash, commit]));
 	const reach = (tips: string[]) => {
 		const found = new Set<Commit>();
@@ -176,9 +182,7 @@ async function markCopies(git: Git, commits: Commit[], yours: string[], remote: 
 		}
 		return found;
 	};
-	const [here, there] = [reach(yours), reach([remote])];
-	const patches = cache ? cache.patches ??= new Map() : new Map<string, string>();
-	for (const [from, to] of await matchCommits(git, [...there].filter(commit => !here.has(commit)), [...here].filter(commit => !there.has(commit)), signal, patches)) {
+	for (const [from, to] of await matchCommits(git, [...reach([remote])], [...reach(yours)], signal, patches)) {
 		const [copy, own] = [byHash.get(from)!, byHash.get(to)!];
 		const same = patches.get(from) && patches.get(from) === patches.get(to);
 		// If theirs is newer and not the same, someone has changed your commit, and that has to be seen.

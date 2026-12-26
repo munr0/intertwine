@@ -418,7 +418,7 @@ check('commits of yours that are merged already are not called trunk, and a deta
 
 check('after a rebase, old copies are one row, and what others did is not folded', async () => {
 	const { graph, hash, page, graphPage, row } = await open('rebased');
-	equal([graph.counterpart, graph.commits.filter(commit => commit.copy).length], ['origin/login', 4], 'the remote copy, and the copies on it');
+	equal([graph.counterpart?.name, graph.commits.filter(commit => commit.copy).length], ['origin/login', 4], 'the remote copy, and the copies on it');
 	equal(await row('U1').locator('.branch').innerText(), 'origin/login', 'the teammate\'s commit is on top, with the name');
 	// Sam's branch grew from the third, so that has a row of its own, and one alone is not worth a fold.
 	for (const name of ['F3', 'F4']) equal(await row(name).count(), 1, `${name}, on its own`);
@@ -426,6 +426,9 @@ check('after a rebase, old copies are one row, and what others did is not folded
 	equal(await fold.innerText(), '2 old copies of your commits', 'the others');
 	const colour = (commit: string) => page.locator(`#dots > [data-id="${hash(commit)}"] .face`).evaluate(face => getComputedStyle(face).stroke);
 	equal(await colour('F3'), await colour('G3'), 'your remote copy has your colour, also where Sam\'s branch is on it');
+	// Also when another branch is on the same commit, and comes first.
+	await graphPage.show({ ...graph, branches: [{ name: 'backup', hash: hash('U1'), remote: false }, ...graph.branches] });
+	equal(await colour('F3'), await colour('G3'), 'and beside a backup');
 	const alone = structuredClone(graph);
 	alone.branches = alone.branches.filter(branch => !branch.name.includes('sam'));
 	alone.commits = alone.commits.filter(commit => commit.hash !== hash('S1'));

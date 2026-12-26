@@ -89,11 +89,12 @@ export function checkPicture(graph: Graph, picture: Picture, open: ReadonlySet<s
 
 	// Trunk in lane 0, the selected branch in lane 1, and nobody else in either.
 	const byHash = new Map(graph.commits.map(commit => [commit.hash, commit]));
-	const chain = (from: string | undefined) => {
-		const places: string[] = [];
-		for (let commit = byHash.get(from ?? ''); commit; commit = byHash.get(commit.parents[0])) places.push(placeOf.get(commit.hash)!);
-		return new Set(places);
+	const line = (from = '') => {
+		const hashes: string[] = [];
+		for (let commit = byHash.get(from); commit; commit = byHash.get(commit.parents[0])) hashes.push(commit.hash);
+		return hashes;
 	};
+	const chain = (from: string | undefined) => new Set(line(from).map(hash => placeOf.get(hash)!));
 	const trunk = chain(graph.trunk?.hash);
 	// Once it reaches trunk, or a fold on trunk, it has ended.
 	const own = [...chain(graph.head.hash)];
@@ -108,11 +109,10 @@ export function checkPicture(graph: Graph, picture: Picture, open: ReadonlySet<s
 
 	// Long untouched stretches of trunk are folded, and what a shown branch touches is not.
 	const isCopy = (hash: string) => !!byHash.get(hash)?.copy;
-	const remoteLine = new Set<string>();
-	for (let commit = byHash.get(graph.branches.find(branch => branch.name === graph.counterpart)?.hash ?? ''); commit; commit = byHash.get(commit.parents[0])) remoteLine.add(commit.hash);
+	const remoteLine = new Set(line(graph.counterpart?.hash));
 	const touched = new Set([
 		graph.head.hash,
-		...graph.branches.filter(branch => branch.name !== graph.counterpart || !isCopy(branch.hash)).map(branch => branch.hash),
+		...graph.branches.filter(branch => branch.name !== graph.counterpart?.name || !isCopy(branch.hash)).map(branch => branch.hash),
 		...graph.commits.filter(commit => !commit.trunk).flatMap(commit => commit.parents.filter(parent => !remoteLine.has(commit.hash) || !isCopy(parent))),
 	]);
 	for (const hash of touched) assert(dots.has(hash), `${hash} is touched, so it must not be folded`);

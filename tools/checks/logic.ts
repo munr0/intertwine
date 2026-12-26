@@ -94,7 +94,7 @@ async function compare(dir: string, context: number, slow: boolean): Promise<voi
 	const [graph, answer] = await Promise.all([graphOf(dir, { trunkContext: context }), findAnswer(dir, context, slow)]);
 	const name = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, '');
 	equal(graph.trunk?.name, answer.trunk && name(answer.trunk), 'trunk');
-	equal(graph.counterpart, answer.remote && name(answer.remote), 'remote branch of yours');
+	equal(graph.counterpart?.name, answer.remote && name(answer.remote), 'remote branch of yours');
 	equal(graph.branches.map(branch => branch.name).sort(), [...answer.shown].map(name).sort(), 'shown branches');
 
 	const real = graph.commits.filter(commit => !commit.gap);

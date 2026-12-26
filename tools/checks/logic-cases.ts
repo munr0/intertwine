@@ -74,7 +74,7 @@ check('the remote copy of your branch is always shown, and no other', async () =
 	const dir = folder();
 	// Not one commit in common, as after a rebase of everything.
 	const hashes = feature(5, 3).chain('X', 2, 'T3').branch('origin/work', 'X2').branch('origin/sam/work', 'X1').branch('origin/develop', 'T4').build(dir, { checkout: false });
-	const shown = async () => { const graph = await graphOf(dir); return [graph.counterpart, names(graph)]; };
+	const shown = async () => { const graph = await graphOf(dir); return [graph.counterpart?.name, names(graph)]; };
 	equal(await shown(), ['origin/work', ['origin/main', 'origin/sam/work', 'origin/work', 'work']], 'by its name, with a branch that shares its commits');
 	git(dir, 'config', 'remote.origin.url', '.');
 	git(dir, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');

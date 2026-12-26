@@ -10,6 +10,9 @@ export type PatchIds = Map<string, string>;
 /** Milliseconds. A huge diff mustn't hold up the graph; the fallback needs no diffs. */
 const LONGEST = 500;
 
+/** Far more patch IDs than two graphs can need. */
+const MOST = 2000;
+
 /**
  * What became of each commit between two graphs, so a rebase can be seen as commits moving. One that was pushed stays
  * on the remote as an old copy. Then your new version comes out of it, and it is in both graphs. When that is undone,
@@ -51,7 +54,9 @@ export async function matchCommits(git: Git, before: Commit[], after: Commit[], 
 	};
 
 	// The same diff has the same patch ID, whatever it is on top of.
-	await readPatchIds(git, [...gone, ...added].map(commit => commit.hash).filter(hash => !patches.has(hash)), patches, signal);
+	if (patches.size > MOST) patches.clear();
+	const hopeful = (commits: Commit[]) => commits.some(({ hash }) => patches.get(hash) !== '');
+	if (hopeful(gone) && hopeful(added)) await readPatchIds(git, [...gone, ...added].map(commit => commit.hash).filter(hash => !patches.has(hash)), patches, signal);
 	pair(commit => patches.get(commit.hash));
 	// Some diffs change while resolving conflicts, and some commits have none.
 	pair(commit => JSON.stringify([commit.author, commit.email, commit.date, commit.subject]));
@@ -73,6 +78,7 @@ async function readPatchIds(git: Git, hashes: string[], patches: PatchIds, signa
 		for (const hash of hashes) patches.set(hash, found.get(hash) ?? '');
 	} catch (error) {
 		if (signal?.aborted) throw error;
-		// Too slow, or Git has already cleaned up the old commits.
+		// Too slow, or Git has already cleaned up the old commits. What was too slow once isn't tried on every update.
+		if (limit.aborted) for (const hash of hashes) patches.set(hash, '');
 	}
 }
