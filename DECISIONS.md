@@ -45,7 +45,7 @@ One line each: what was chosen, and why.
 - The webview is rebuilt when hidden (`retainContextWhenHidden` is off, as VS Code advises). Lanes and open folds are kept with `setState`.
 - Branch labels name the branches at a commit, and no more. A remote branch that is level with its local one is left to the hover details, because the commit's own style already says it is pushed.
 - Under 480 px wide, authors become initials and `origin/` becomes `…/`, so the subject keeps its room.
-- The details card lets the pointer through to the rows below, unless the message is too long to fit; then it can be entered and scrolled.
+- The details card always lets the pointer through to the rows below. If a message is too long to fit, the wheel reads on in it.
 - Screenshots are taken of the real page in headless Chromium, with theme colours captured from a real VS Code. They are exact and take seconds. The `ui-*` checks cover the real window.
 
 ## Oldest version
@@ -83,7 +83,7 @@ One line each: what was chosen, and why.
 - Runs `git fetch --all --prune` with every way of prompting turned off: the terminal, askpass programs, Git Credential Manager, and SSH (`BatchMode`). A remote that needs a sign-in just fails, and the note appears.
 - Uses `--no-write-fetch-head`, so it can't replace a `FETCH_HEAD` that someone is about to merge.
 - Waits while a `git` command is running in a terminal, so the two don't fight over locks.
-- Opening the graph fetches, unless the last fetch was under a minute ago: focus mode and tab changes reopen it often.
+- Opening the graph fetches, unless a fetch ended in the last 5 seconds: focus mode and tab changes reopen it often.
 - After a failure, a `git fetch`, `pull` or `push` that works in the terminal triggers another try at once.
 
 ## Animation
@@ -104,7 +104,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 28 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All 28 are caught.
+- `npm run prove` plants 33 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -133,3 +133,15 @@ Round 2 found one serious problem and five smaller ones, and no case where the g
 - **Your own merged commits were folded as "on origin/main"**, as if someone else had made them, and in the same fold as trunk's. They get their own fold, "already merged into origin/main". Changed in SPEC section 4.
 - **A detached HEAD hid the name of the branch it sits on** behind "+1". Both show now.
 - **Enter always moved to the diff**, so reading several commits by keyboard meant going back each time. Space opens one and stays. Changed in SPEC section 7.
+
+Round 3 compared about 100 steps, and 44 rounds of random operations, with plain Git, and found nothing false. It found one serious problem, two borderline ones and five smaller ones.
+
+- **Focus mode forgot what to bring back when the window was reloaded.** It is stored with the workspace now. Changed in SPEC section 5.
+- **A terminal in a worktree or repo that VS Code hasn't opened** left the old graph up without a word. A link beside the dropdown says where the terminal is, and opens that repo. It isn't opened by itself, because that also adds it to the Source Control view.
+- **Opening a folder inside a repo** claimed there was no repo. VS Code finds it but asks first, in a view that focus mode hides. The message says so now, with a button.
+- **Repos with the same folder name** looked the same. The folder above is added to the name, and the tooltip has the whole path.
+- **A branch without commits** (`git switch --orphan`) looked like an empty repo. The message names the branch.
+- **Leaving focus mode left the Terminal tab covered** by the graph, for people who keep them in separate tabs. It comes back now. VS Code doesn't say which tab was open, so this assumes it was the Terminal, if there is one.
+- **Right-clicking showed Cut, Copy and Paste**, which do nothing here. The menu is gone.
+- Not changed: **your own `origin/` branch disappears after you rebase all of it**, with anything a teammate has pushed there since. It follows from the rule in section 2, and showing it would put two copies of every commit on screen instead of sliding the old ones to their new place. Worth a second look.
+- Not changed: in focus mode, running **Focus on Graph View** from the palette while the graph already has the focus puts it in the Terminal. VS Code does this when the palette closes over a maximized panel, and none of this extension's code runs.

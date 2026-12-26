@@ -1,4 +1,4 @@
-import { basename } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import * as vscode from 'vscode';
 import { Git } from '../core/git.ts';
 import { findDirs, readGraph, type GitDirs } from '../core/graph.ts';
@@ -13,6 +13,19 @@ import { GraphView } from './view.ts';
 
 interface Repo { git: Git; dirs: GitDirs; source: Repository }
 
+/** Where the active terminal is, if that is known and on this computer. */
+function terminalFolder(): string | undefined {
+	const terminal = vscode.window.activeTerminal;
+	const created = terminal && 'cwd' in terminal.creationOptions ? terminal.creationOptions.cwd : undefined;
+	const folder = terminal?.shellIntegration?.cwd ?? (typeof created === 'string' ? vscode.Uri.file(created) : created);
+	return folder?.scheme === 'file' ? folder.fsPath : undefined;
+}
+
+function samePath(a: string, b: string): boolean {
+	const plain = (path: string) => process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
+	return plain(a) === plain(b);
+}
+
 /** Ties the repo to the view: reads the graph, sends it, and acts on what comes back. */
 export class Controller implements vscode.Disposable {
 	private readonly api: GitApi;
@@ -25,6 +38,10 @@ export class Controller implements vscode.Disposable {
 	private readonly fetcher = new Fetcher(() => this.refresh(), () => this.triggers.busy);
 	private readonly subscriptions: vscode.Disposable[] = [];
 	private repo?: Repo;
+	/** The repo around the active terminal's folder, whether VS Code has opened it or not. */
+	private terminal?: { folder: string; dirs: Promise<GitDirs | undefined> };
+	/** A repo that the view offers to open. */
+	private offered?: string;
 	/** Listens to VS Code's own view of the repo. */
 	private following?: vscode.Disposable;
 	private graph?: Graph;
@@ -51,8 +68,8 @@ export class Controller implements vscode.Disposable {
 				else this.fetcher.follow(undefined);
 			}),
 			api.onDidChangeState(() => this.refresh()),
-			api.onDidOpenRepository(() => this.refresh()),
-			api.onDidCloseRepository(() => this.refresh()),
+			api.onDidOpenRepository(() => this.reopened()),
+			api.onDidCloseRepository(() => this.reopened()),
 			// Another terminal, or another folder in the same one, can mean another repo.
 			vscode.window.onDidChangeActiveTerminal(() => this.moved()),
 			vscode.window.onDidChangeTerminalShellIntegration(({ terminal }) => terminal === vscode.window.activeTerminal && this.moved()),
@@ -92,10 +109,13 @@ export class Controller implements vscode.Disposable {
 
 	private async read(signal: AbortSignal): Promise<void> {
 		if (this.api.state !== 'initialized') return;
-		const repo = await this.pickRepo();
+		const here = await this.terminalDirs();
+		const repo = await this.pickRepo(here);
 		if (!repo) {
 			this.graph = undefined;
-			this.post({ type: 'empty', text: 'Open a folder with a Git repo to see its graph.' });
+			const open = this.offered = (here ?? await this.workspaceDirs())?.root;
+			this.post(open ? { type: 'empty', text: `VS Code hasn't opened the Git repo that this folder is in: ${open}`, open }
+				: { type: 'empty', text: 'Open a folder with a Git repo to see its graph.' });
 			return;
 		}
 		const { answered } = this;
@@ -108,9 +128,10 @@ export class Controller implements vscode.Disposable {
 		const moves = graph && this.graph?.root === graph.root ? await matchCommits(repo.git, this.graph.commits, graph.commits, signal) : [];
 		if (signal.aborted) return;
 		this.graph = graph;
+		const elsewhere = this.offered = here && here.root !== repo.dirs.root ? here.root : undefined;
 		if (this.view.visible) this.fetcher.follow(repo.git);
-		const repoName = this.api.repositories.length > 1 ? basename(repo.dirs.root) : undefined;
-		this.post(graph ? { type: 'graph', graph, moves, answered, repo: repoName, stale: this.fetcher.stale } : { type: 'empty', text: 'No commits yet. The graph starts with your first one.' });
+		const name = this.api.repositories.length > 1 ? this.nameOf(repo.source) : undefined;
+		this.post(graph ? { type: 'graph', graph, moves, answered, repo: name, elsewhere, stale: this.fetcher.stale } : { type: 'empty', text: await this.whyEmpty(repo.git, name) });
 	}
 
 	private post(message: ToWebview): void {
@@ -121,25 +142,72 @@ export class Controller implements vscode.Disposable {
 	}
 
 	private moved(): void {
-		if (this.findSource()?.rootUri.toString() !== this.repo?.source.rootUri.toString()) this.refresh();
+		if (terminalFolder() !== this.terminal?.folder) this.refresh();
+	}
+
+	private reopened(): void {
+		this.terminal = undefined;
+		this.refresh();
+	}
+
+	/** Git knows best which repo a folder is in: a worktree, for one, can be inside the folder of another. */
+	private async terminalDirs(): Promise<GitDirs | undefined> {
+		const folder = terminalFolder();
+		if (!folder) return this.terminal = undefined;
+		if (folder !== this.terminal?.folder) this.terminal = { folder, dirs: this.dirsAround(folder) };
+		const { terminal } = this;
+		const dirs = await terminal.dirs;
+		// Ask again next time, because it can become one.
+		if (!dirs && this.terminal === terminal) this.terminal = undefined;
+		return dirs;
+	}
+
+	private dirsAround(folder: string): Promise<GitDirs | undefined> {
+		// The folder may be gone by now, which isn't worth a word.
+		return findDirs(new Git(folder, this.api.git.path)).catch(() => undefined);
+	}
+
+	/** The repo of an open folder, when VS Code found it but didn't open it, such as one that starts further up. */
+	private async workspaceDirs(): Promise<GitDirs | undefined> {
+		for (const { uri } of vscode.workspace.workspaceFolders ?? []) {
+			const dirs = uri.scheme === 'file' && await this.dirsAround(uri.fsPath);
+			if (dirs) return dirs;
+		}
+		return undefined;
+	}
+
+	/** The folder's name, with the one above it when another repo has the same name. */
+	private nameOf(repo: Repository): string {
+		const name = basename(repo.rootUri.fsPath);
+		const alike = this.api.repositories.filter(other => basename(other.rootUri.fsPath) === name);
+		return alike.length > 1 ? `${basename(dirname(repo.rootUri.fsPath))}/${name}` : name;
+	}
+
+	private async whyEmpty(git: Git, name: string | undefined): Promise<string> {
+		const [branch, others] = await Promise.all([git.maybe(['symbolic-ref', '--short', 'HEAD']), git.maybe(['for-each-ref', '--count=1', 'refs/heads'])]);
+		const where = name ? ` in ${name}` : '';
+		return others?.trim() ? `No commits on ${branch?.trim() ?? 'this branch'}${where} yet. The graph starts with your first one. To go back, use git switch.`
+			: `No commits${where} yet. The graph starts with your first one.`;
 	}
 
 	/** The repo of the active terminal, else the one already shown, else the first. */
-	private findSource(): Repository | undefined {
+	private findSource(here: GitDirs | undefined): Repository | undefined {
 		const { repositories } = this.api;
-		const terminal = vscode.window.activeTerminal;
-		const created = terminal && 'cwd' in terminal.creationOptions ? terminal.creationOptions.cwd : undefined;
-		const folder = terminal?.shellIntegration?.cwd ?? (typeof created === 'string' ? vscode.Uri.file(created) : created);
-		const key = (uri: vscode.Uri) => process.platform === 'win32' ? `${uri.fsPath}\\`.toLowerCase() : `${uri.fsPath}/`;
-		// The deepest one, because a repo can be inside another.
-		const around = folder ? repositories.filter(repo => key(folder).startsWith(key(repo.rootUri))) : [];
-		return around.sort((a, b) => b.rootUri.fsPath.length - a.rootUri.fsPath.length)[0]
+		return repositories.find(repo => here && samePath(repo.rootUri.fsPath, here.root))
 			?? repositories.find(repo => repo.rootUri.toString() === this.repo?.source.rootUri.toString())
 			?? repositories[0];
 	}
 
-	private async pickRepo(): Promise<Repo | undefined> {
-		const source = this.findSource();
+	/** Opens the repo that was offered, which makes it show up in the Source Control view too. */
+	private async openOffered(): Promise<void> {
+		if (!this.offered) return;
+		const opened = await this.api.openRepository(vscode.Uri.file(this.offered));
+		// Older versions of VS Code only open a repo further up after asking.
+		if (!opened) await vscode.commands.executeCommand('git.openRepositoriesInParentFolders');
+	}
+
+	private async pickRepo(here: GitDirs | undefined): Promise<Repo | undefined> {
+		const source = this.findSource(here);
 		if (!source) return this.repo = undefined;
 		// The API wraps each repo in a new object every time, so compare folders.
 		if (source.rootUri.toString() === this.repo?.source.rootUri.toString()) return this.repo;
@@ -155,6 +223,7 @@ export class Controller implements vscode.Disposable {
 	private async act(message: FromWebview): Promise<void> {
 		try {
 			if (message.type === 'ready') this.refresh();
+			if (message.type === 'open-repo') await this.openOffered();
 			if (!this.repo || !this.graph) return;
 			const { git, dirs, source } = this.repo;
 			if (message.type === 'open') {

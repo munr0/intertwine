@@ -9,12 +9,13 @@ export function pageHtml(source: { script: string; style: string; csp: string; n
 	<link rel="stylesheet" href="${source.style}">
 	<title>Intertwine</title>
 </head>
-<body>
+<body data-vscode-context='{"preventDefaultContextMenuItems": true}'>
 	<div id="intertwine">
 		<header hidden>
 			<select id="branch" aria-label="Branch"></select>
-			<span id="repo" title="The graph follows the active terminal"></span>
+			<span id="repo" ></span>
 			<span id="note" role="status"></span>
+			<button id="elsewhere" class="link"></button>
 			<span id="stale" role="status"></span>
 		</header>
 		<div id="offer" hidden>
@@ -22,7 +23,10 @@ export function pageHtml(source: { script: string; style: string; csp: string; n
 			<button id="move">Move Terminal</button>
 			<button id="stay" class="secondary">Not now</button>
 		</div>
-		<p id="empty" hidden></p>
+		<div id="empty" hidden>
+			<p id="reason"></p>
+			<button id="open">Open Repo</button>
+		</div>
 		<main id="scroll">
 			<div id="canvas">
 				<div id="rows" role="tree" aria-label="Commits"></div>

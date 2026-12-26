@@ -71,6 +71,8 @@ for (const [id, move] of [['move', true], ['stay', false]] as const) {
 	});
 }
 
+for (const id of ['elsewhere', 'open']) byId(id).addEventListener('click', () => vscode.postMessage({ type: 'open-repo' }));
+
 window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 	if (data.type === 'offer') {
 		byId('offer').hidden = false;
@@ -79,11 +81,19 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 	graph = data.type === 'graph' ? data.graph : undefined;
 	for (const element of [byId('scroll'), document.querySelector('header')!]) element.hidden = !graph;
 	byId('empty').hidden = !!graph;
-	if (data.type === 'empty') byId('empty').textContent = data.text;
+	if (data.type === 'empty') {
+		byId('reason').textContent = data.text;
+		byId('open').hidden = !data.open;
+		byId('open').title = data.open ?? '';
+	}
 	if (graph) {
 		switcher.update(graph, data.type === 'graph' ? data.answered : 0);
 		showStale(data.type === 'graph' ? data.stale : undefined);
-		byId('repo').textContent = data.type === 'graph' && data.repo || '';
+		const { repo = '', elsewhere } = data as Extract<ToWebview, { type: 'graph' }>;
+		byId('repo').textContent = repo;
+		byId('repo').title = `${graph.root}\nThe graph follows the active terminal.`;
+		byId('elsewhere').textContent = elsewhere ? `Terminal is in ${elsewhere.split('/').at(-1)!} – show it` : '';
+		byId('elsewhere').title = elsewhere ? `Open ${elsewhere} in VS Code, and show its graph.` : '';
 		const [note, more] = graph.operation ? [`${graph.operation[0].toUpperCase()}${graph.operation.slice(1)} in progress`, 'Finish or abort it to switch branches.']
 			: graph.trunk ? ['', ''] : noTrunk(graph);
 		byId('note').textContent = note;

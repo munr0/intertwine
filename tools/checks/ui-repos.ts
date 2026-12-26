@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, equal } from '../check.ts';
 import { git, RepoBuilder } from '../repo.ts';
-import { openUi, runUi, subjects } from '../ui.ts';
+import { openUi, runUi, subjects, type Ui } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const small = (name: string) => {
@@ -12,13 +12,13 @@ const small = (name: string) => {
 	return builder;
 };
 
-const [several, folder, linked] = await Promise.all([
+const [several, folder, linked, moving, inside] = await Promise.all([
 	openUi('folder', {
 		terminal: true,
 		prepare: scenario => {
-			for (const name of ['one', 'two']) small(name).build(join(scenario.root, name));
+			for (const name of ['client', 'server']) small(name).build(join(scenario.root, name, 'app'));
 			const file = join(scenario.root, 'both.code-workspace');
-			writeFileSync(file, JSON.stringify({ folders: [{ path: 'one' }, { path: 'two' }] }));
+			writeFileSync(file, JSON.stringify({ folders: [{ path: 'client/app' }, { path: 'server/app' }] }));
 			scenario.dir = file;
 		},
 	}),
@@ -30,21 +30,61 @@ const [several, folder, linked] = await Promise.all([
 			scenario.dir = dir;
 		},
 	}),
+	openUi('team', { terminal: true }),
+	openUi('team', {
+		prepare: scenario => {
+			scenario.dir = join(scenario.dir, 'packages', 'app');
+			mkdirSync(scenario.dir, { recursive: true });
+		},
+	}),
 ]);
+
+async function opens({ window, graph }: Ui, branch: string): Promise<void> {
+	// The oldest VS Code asks which one first.
+	const ask = window.page.locator('.quick-input-widget:visible .monaco-list-row');
+	await until(`the graph of ${branch}`, async () => {
+		if (await ask.count()) await window.page.keyboard.press('Enter');
+		return await graph.locator('#branch').inputValue() === branch;
+	});
+}
 
 check('with several repos open, it follows the active terminal, else the first', async () => {
 	const { window, root, graph } = several;
 	const shows = (name: string) => until(`the graph of ${name}`, async () =>
-		(await subjects(graph)).includes(`First in ${name}`) && await graph.locator('#repo').innerText() === name);
-	await shows('one');
-	await window.newTerminal(join(root, 'two'));
-	await shows('two');
-	await window.type(`cd "${join(root, 'one')}"`);
-	await shows('one');
-	await window.type(`cd "${join(root, 'two')}"`);
-	await shows('two');
-	await window.type('git commit --allow-empty -m "Second in two"');
-	await until('the commit', async () => (await subjects(graph)).includes('Second in two'));
+		(await subjects(graph)).includes(`First in ${name}`) && await graph.locator('#repo').innerText() === `${name}/app`);
+	await shows('client');
+	await window.newTerminal(join('server', 'app'));
+	await shows('server');
+	await window.type(`cd "${join(root, 'client', 'app')}"`);
+	await shows('client');
+	await window.type(`cd "${join(root, 'server', 'app')}"`);
+	await shows('server');
+	await window.type('git commit --allow-empty -m "Second in server"');
+	await until('the commit', async () => (await subjects(graph)).includes('Second in server'));
+});
+
+check('a terminal in a worktree that is not open says so, and one click shows it', async () => {
+	const { window, graph, root } = moving;
+	const elsewhere = graph.locator('#elsewhere');
+	equal(await elsewhere.isVisible(), false, 'the offer, before');
+	await window.type('git worktree add -q ../wt2 -b wt2 origin/main');
+	await window.type('cd ../wt2');
+	await until('the offer', async () => await elsewhere.innerText() === 'Terminal is in wt2 – show it');
+	equal(await graph.locator('#branch').inputValue(), 'login', 'the graph, until it is asked to change');
+	await elsewhere.click();
+	await opens(moving, 'wt2');
+	equal([await graph.locator('#repo').innerText(), await elsewhere.isVisible()], ['wt2', false], 'the name, and no more offer');
+	await window.type('git commit --allow-empty -m "In wt2"');
+	await until('the commit', async () => (await subjects(graph)).includes('In wt2'));
+	await window.type(`cd "${join(root, 'project')}"`);
+	await until('the first folder again', async () => await graph.locator('#repo').innerText() === 'project');
+});
+
+check('a folder inside a repo says that the repo is not open, and one click opens it', async () => {
+	const { graph } = inside;
+	await until('the reason', async () => /^VS Code hasn't opened the Git repo that this folder is in: .*\/project$/.test(await graph.locator('#reason').innerText()));
+	await graph.locator('#open').click();
+	await opens(inside, 'login');
 });
 
 check('no repo gives a short message, and a new repo is picked up', async () => {
@@ -57,6 +97,10 @@ check('no repo gives a short message, and a new repo is picked up', async () => 
 	await window.type('git commit -q --allow-empty -m "The very first"');
 	await until('the first commit', async () => (await subjects(graph)).includes('The very first'));
 	equal(await graph.locator('#repo').isVisible(), false, 'no repo name when there is only one');
+	await window.type('git switch -q --orphan fresh');
+	await until('the message for a branch with no commits', async () => (await message.innerText()).startsWith('No commits on fresh yet.'));
+	await window.type('git switch -q -');
+	await until('the graph again', () => graph.locator('.row').count());
 });
 
 check('a linked worktree works, and shows changes made in the main one', async () => {

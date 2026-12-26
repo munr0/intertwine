@@ -17,6 +17,19 @@ const container = 'intertwine';
 /** Set once the offer to move the Terminal has been answered. */
 const answered = 'terminalOfferAnswered';
 
+/** What to bring back when leaving focus mode. */
+interface Closed {
+	sideBar: boolean;
+	auxiliaryBar: boolean;
+	/** The panel was closed, so close it again. */
+	panel: boolean;
+	/** The panel showed the Terminal instead of the graph. */
+	terminal: boolean;
+	/** The most of the window's height that the graph has had since. */
+	tallest: number;
+}
+const remembered = 'focusMode';
+
 /** The same command under other names, because a menu can't pass arguments, only choose a command. */
 const variants: Record<string, Around> = {
 	neither: { sideBar: false, auxiliaryBar: false, maximized: false },
@@ -29,18 +42,19 @@ const variants: Record<string, Around> = {
 /** Turns VS Code into graph and terminal, and back. Never touches editor tabs. */
 export class FocusMode implements vscode.Disposable {
 	private readonly view: GraphView;
-	private readonly memory: vscode.Memento;
+	/** `globalState` for the offer, `workspaceState` for what to bring back, so both outlive the window. */
+	private readonly context: vscode.ExtensionContext;
 	private readonly subscriptions: vscode.Disposable[];
 	/** What to bring back when leaving. `undefined` when not in focus mode. */
-	private closed?: Required<Omit<Around, 'maximized'>>;
-	/** How much of the window's height the graph has, and the most it had since focus mode began. */
+	private closed?: Closed;
+	/** How much of the window's height the graph has. */
 	private height = 0;
-	private tallest = 0;
 	private busy: Promise<unknown> = Promise.resolve();
 
-	constructor(view: GraphView, memory: vscode.Memento) {
+	constructor(view: GraphView, context: vscode.ExtensionContext) {
 		this.view = view;
-		this.memory = memory;
+		this.context = context;
+		this.closed = context.workspaceState.get<Closed>(remembered);
 		const button = vscode.window.createStatusBarItem('intertwine.focus', vscode.StatusBarAlignment.Left, -1);
 		button.name = 'Intertwine: Toggle Focus Mode';
 		button.text = '$(git-merge) Graph';
@@ -66,48 +80,56 @@ export class FocusMode implements vscode.Disposable {
 
 	/** For the status bar button, which knows nothing of what is around it. Opening an editor shrinks the panel again. */
 	private seemsMaximized(): boolean {
-		return !!this.closed && this.view.visible && this.height > this.tallest * 0.85;
+		return !!this.closed && this.view.visible && this.height > this.closed.tallest * 0.85;
 	}
 
 	private async enter({ sideBar = true, auxiliaryBar = false, panel = true }: Around, maximized: boolean): Promise<void> {
 		// Coming back after opening a commit: still bring back what was closed the first time.
 		const { closed } = this;
-		this.closed = {
+		const { visible } = this.view;
+		await this.remember({
 			sideBar: sideBar || !!closed?.sideBar,
 			auxiliaryBar: auxiliaryBar || !!closed?.auxiliaryBar,
 			panel: closed ? closed.panel : !panel,
-		};
-		this.tallest = 0;
+			// VS Code doesn't say which tab of the panel was open, but it is nearly always this one.
+			terminal: closed ? closed.terminal : panel && !visible && !!vscode.window.activeTerminal,
+			tallest: 0,
+		});
 		await run('workbench.action.closeSidebar');
 		await run('workbench.action.closeAuxiliaryBar');
 		await run(`${GraphView.id}.focus`);
 		if (!maximized) await run('workbench.action.toggleMaximizedPanel');
-		if (panel) return;
-		// In older versions, a Terminal that comes into view with the panel takes the focus, a moment later.
+		if (panel && visible) return;
+		// In older versions, the Terminal takes the focus a moment later if it comes into view with the panel, or has just left it.
 		await new Promise(resolve => setTimeout(resolve, 250));
 		await run(`${GraphView.id}.focus`);
 	}
 
 	private async leave(): Promise<void> {
-		const { sideBar, auxiliaryBar, panel } = this.closed!;
-		this.closed = undefined;
+		const { sideBar, auxiliaryBar, panel, terminal } = this.closed!;
+		await this.remember(undefined);
 		await run('workbench.action.toggleMaximizedPanel');
 		// Focusing a side bar opens it, and does nothing worse if it is open already.
 		if (auxiliaryBar) await run('workbench.action.focusAuxiliaryBar');
 		if (sideBar) await run('workbench.action.focusSideBar');
 		if (panel) await run('workbench.action.closePanel');
-		await run('workbench.action.focusActiveEditorGroup');
+		await run(terminal ? 'workbench.action.terminal.focus' : 'workbench.action.focusActiveEditorGroup');
+	}
+
+	private async remember(closed: Closed | undefined): Promise<void> {
+		this.closed = closed;
+		await this.context.workspaceState.update(remembered, closed);
 	}
 
 	private async hear(message: FromWebview): Promise<void> {
 		if (message.type === 'size') {
 			this.height = message.share;
-			this.tallest = Math.max(this.tallest, message.share);
-		} else if (message.type === 'ready' && !this.memory.get(answered)) {
+			if (this.closed && message.share > this.closed.tallest) await this.remember({ ...this.closed, tallest: message.share });
+		} else if (message.type === 'ready' && !this.context.globalState.get(answered)) {
 			// In the graph, not as a notification: those can go straight to the bell menu, unseen.
 			this.view.tell({ type: 'offer' });
 		} else if (message.type === 'terminal') {
-			await this.memory.update(answered, true);
+			await this.context.globalState.update(answered, true);
 			if (message.move) await moveTerminal();
 		}
 	}

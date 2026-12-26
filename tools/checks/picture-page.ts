@@ -391,6 +391,8 @@ check('a note above the list never moves it', async () => {
 			equal(await top(), before, `the top of the list at ${width} px, during a ${operation}`);
 			assert(await page.page.locator('#note').evaluate(note => note.scrollWidth <= note.clientWidth), `the note is cut off at ${width} px`);
 		}
+		await page.send({ type: 'graph', graph, elsewhere: 'C:/work/a-worktree-with-a-long-name' });
+		equal(await top(), before, `the top of the list at ${width} px, with the terminal elsewhere`);
 		await page.close();
 	}
 });
@@ -405,6 +407,22 @@ check('commits of yours that are merged already are not called trunk, and a deta
 	await page.show({ ...team.graph, head });
 	equal(await page.page.locator('.row.head .branch').allTextContents(), ['HEAD', 'login'], 'labels at a detached HEAD');
 	await page.close();
+});
+
+check('a merge has a stub only when its other side is hidden', async () => {
+	const stubs = async (name: ScenarioName) => {
+		const { graph } = await load(name);
+		const page = await GraphPage.open(browser);
+		await page.show(graph);
+		const drawn = await page.page.locator('.stub').evaluateAll(stubs => stubs.filter(stub => getComputedStyle(stub).display !== 'none' && Number(getComputedStyle(stub).opacity) > 0).map(stub => stub.closest('[data-id]')!.getAttribute('data-id')!));
+		await page.close();
+		return { drawn, graph };
+	};
+	const { drawn, graph } = await stubs('pulls');
+	assert(drawn.length > 3, `${drawn.length} stubs`);
+	const subjects = drawn.map(id => graph.commits.find(commit => commit.hash === id)!.subject);
+	equal(subjects.filter(subject => !subject.startsWith('Merge pull request')), [], 'stubs on commits that are not merges');
+	equal((await stubs('continued')).drawn, [], 'stubs where both sides are shown');
 });
 
 check('odd text is shown as it is', async () => {

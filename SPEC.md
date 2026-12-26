@@ -59,7 +59,7 @@ Always trunk and the selected branch, plus every local or remote branch that sha
 One toggle turns VS Code into graph + Git terminal without touching any open editor tabs.
 
 - The graph is a webview view in a **bottom-panel** container (`viewsContainers.panel`), side by side with the Terminal.
-- **Toggle Focus Mode** focuses the graph, hides both sidebars and maximizes the panel. Running it again reverses each step. Editor tabs are never closed or moved.
+- **Toggle Focus Mode** focuses the graph, hides both sidebars and maximizes the panel. Running it again reverses each step, even after the window was reloaded. Editor tabs are never closed or moved.
 - Triggers: a keybinding (`Ctrl+Alt+G`, `Cmd+Alt+G` on macOS), a status bar button, a button in the view's title bar, and the command palette.
 - On first use, offer to put the Terminal beside the graph in one click. Never rearrange the user's layout without asking.
 
@@ -120,6 +120,9 @@ Matched pairs slide. Everything else fades.
 | Fetch fails (offline, sign-in) | keep the last state; show a quiet stale indicator |
 | Very large repo | cap trunk history and walk only related refs |
 | Several repos open | follow the active terminal's repo, else the first repo |
+| The terminal is in a repo or worktree that VS Code hasn't opened | say so beside the switcher; one click opens and shows it |
+| The open folder is inside a repo that VS Code hasn't opened | say so, with a button to open it |
+| A new branch without commits (`git switch --orphan`) | a short message that names the branch |
 | No repo, or no commits yet | a short, plain message instead of a graph |
 | Unusual Git config, such as `log.showSignature` | the graph is unchanged |
 

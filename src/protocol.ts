@@ -76,10 +76,12 @@ export type ToWebview =
 		answered?: number;
 		/** The repo's name, when there is more than one to choose from. */
 		repo?: string;
+		/** The top folder of the repo or worktree that the terminal is in, when VS Code hasn't opened it. */
+		elsewhere?: string;
 		stale?: Stale;
 	}
-	/** Shown instead of a graph. */
-	| { type: 'empty'; text: string }
+	/** Shown instead of a graph. `open` is a repo that could be opened. */
+	| { type: 'empty'; text: string; open?: string }
 	/** Ask whether to put the Terminal beside the graph. */
 	| { type: 'offer' };
 
@@ -90,6 +92,8 @@ export type FromWebview =
 	| { type: 'terminal'; move: boolean }
 	/** How much of the window's height the graph has, from 0 to 1. */
 	| { type: 'size'; share: number }
+	/** Open the repo that the last message named, in VS Code. */
+	| { type: 'open-repo' }
 	/** Open the changes of a commit. `stay` keeps the focus in the graph. */
 	| { type: 'open'; hash: string; stay: boolean }
 	/** Check out a local branch. Always answered with a graph, whether it worked or not. */

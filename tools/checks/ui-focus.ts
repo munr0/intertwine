@@ -2,7 +2,7 @@
 
 import { assert, check, equal } from '../check.ts';
 import { openUi, runUi, showGraph } from '../ui.ts';
-import { until, type Window } from '../vscode.ts';
+import { OLDEST, until, type Window } from '../vscode.ts';
 
 const [main, plain] = await Promise.all([openUi('team', { show: false }), openUi('team', { show: false })]);
 const { window, window: { page }, commits } = main;
@@ -35,7 +35,7 @@ async function settled(): Promise<void> {
 		return Date.now() - since > 500;
 	});
 }
-const graphHasFocus = () => until('focus in the graph', async () => (await window.graph()).evaluate(() => document.hasFocus()));
+const graphHasFocus = (where = window) => until('focus in the graph', async () => (await where.graph()).evaluate(() => document.hasFocus()));
 const inFocus = { sideBar: false, auxiliaryBar: false, panel: true, editor: false, maximized: true };
 
 /** An ordinary editor tab, which must survive everything. */
@@ -84,6 +84,33 @@ check('the keybinding opens focus mode and brings back exactly what was there', 
 			equal(await tabs(), ['T1.txt'], 'editor tabs');
 		}
 	}
+});
+
+check('focus mode outlives a reload of the window', async () => {
+	const before = { sideBar: false, auxiliaryBar: true };
+	for (const [part, visible] of Object.entries(before)) await set(part as keyof typeof before, visible);
+	await showGraph(window);
+	await settled();
+	await page.keyboard.press('Control+Alt+G');
+	await shows('focus mode', inFocus);
+	await graphHasFocus();
+	await page.evaluate(() => { document.body.dataset.old = 'yes'; });
+	await window.command('Developer: Reload Window');
+	await until('the new window', () => page.evaluate(() => !document.body.dataset.old).catch(() => false));
+	await until('the graph', async () => (await window.graph()).locator('.row').count());
+	await until('the extension', () => page.locator('.statusbar-item', { hasText: 'Graph' }).count());
+	await settled();
+	if (process.env.VSCODE_VERSION === OLDEST) {
+		// This one never brings back a maximized panel, so the first press goes back to focus mode.
+		await shows('focus mode without the maximized panel', { ...inFocus, editor: true, maximized: false });
+		await page.keyboard.press('Control+Alt+G');
+	}
+	await shows('focus mode, after the reload', inFocus);
+	await graphHasFocus();
+	await settled();
+	await page.keyboard.press('Control+Alt+G');
+	await shows('the layout from before the reload', { ...before, panel: true, editor: true, maximized: false });
+	equal(await tabs(), ['T1.txt'], 'editor tabs');
 });
 
 check('the command palette, the view button and the status bar button do the same', async () => {
@@ -143,6 +170,16 @@ check('saying no to the offer leaves the layout alone, and the command still wor
 	equal(await offer.isVisible(), false, 'the offer, after a no');
 	const home = plain.window.page.locator('.part.panel .composite-bar .action-label', { hasText: 'Terminal' });
 	assert(await home.count(), 'the Terminal must stay where it was');
+	// Focus mode covers the Terminal then, so it has to come back afterwards.
+	await plain.window.focusTerminal();
+	const typing = () => plain.window.page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper'));
+	await until('focus in the Terminal', typing);
+	await plain.window.page.keyboard.press('Control+Alt+G');
+	await shows('focus mode', inFocus, plain.window);
+	await graphHasFocus(plain.window);
+	await plain.window.page.keyboard.press('Control+Alt+G');
+	await shows('the layout to come back', { panel: true, editor: true, maximized: false }, plain.window);
+	await until('focus in the Terminal again', typing);
 	await plain.window.command('Intertwine: Put the Terminal Beside the Graph');
 	await until('the Terminal to move', async () => await home.count() === 0);
 });

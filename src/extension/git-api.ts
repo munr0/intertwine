@@ -16,6 +16,8 @@ export interface GitApi {
 	readonly repositories: Repository[];
 	readonly onDidOpenRepository: vscode.Event<Repository>;
 	readonly onDidCloseRepository: vscode.Event<Repository>;
+	/** `null` when VS Code would rather ask first. */
+	openRepository(root: vscode.Uri): Promise<Repository | null>;
 	toGitUri(uri: vscode.Uri, ref: string): vscode.Uri;
 }
 
