@@ -1,16 +1,31 @@
 {
   "name": "intertwine",
   "displayName": "Intertwine",
-  "description": "",
+  "description": "A live, animated commit graph of only the branches entangled with yours, beside a Git terminal.",
   "version": "0.0.1",
+  "publisher": "munr0",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/munr0/intertwine.git"
+  },
   "engines": {
-    "vscode": "^1.150.0"
+    "vscode": "^1.93.0"
   },
   "categories": [
-    "Other"
+    "SCM Providers",
+    "Visualization"
   ],
+  "keywords": [
+    "git",
+    "graph",
+    "branch",
+    "rebase",
+    "terminal"
+  ],
+  "main": "./dist/extension.cjs",
   "activationEvents": [],
-  "main": "./dist/extension.js",
   "contributes": {
     "commands": [
       {
@@ -20,30 +35,32 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run package",
-    "compile": "npm run check-types && npm run lint && node esbuild.js",
-    "watch": "npm-run-all -p watch:*",
-    "watch:esbuild": "node esbuild.js --watch",
-    "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
-    "package": "npm run check-types && npm run lint && node esbuild.js --production",
-    "compile-tests": "tsc -p . --outDir out",
-    "watch-tests": "tsc -p . -w --outDir out",
-    "pretest": "npm run compile-tests && npm run compile && npm run lint",
-    "check-types": "tsc --noEmit",
-    "lint": "eslint src",
-    "test": "vscode-test"
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "check-types": "tsc",
+    "lint": "eslint src tools",
+    "vscode:prepublish": "node esbuild.mjs --production"
   },
   "devDependencies": {
-    "@types/vscode": "^1.150.0",
-    "@types/mocha": "^10.0.10",
+    "@playwright/cli": "0.1.27",
+    "@types/d3-ease": "3.0.2",
+    "@types/d3-selection": "3.0.14",
+    "@types/d3-timer": "3.0.2",
     "@types/node": "24.x",
-    "typescript-eslint": "^8.61.1",
-    "eslint": "^10.5.0",
+    "@types/pngjs": "6.0.5",
+    "@types/vscode": "1.93.0",
+    "@vscode/test-electron": "^3.0.0",
+    "@vscode/vsce": "4.1.1",
+    "d3-ease": "3.0.2",
+    "d3-selection": "3.0.1",
+    "d3-timer": "3.0.2",
     "esbuild": "^0.28.1",
-    "npm-run-all": "^4.1.5",
+    "eslint": "^10.5.0",
+    "pixelmatch": "8.0.0",
+    "playwright": "1.66.1",
+    "pngjs": "7.0.0",
     "typescript": "^6.0.3",
-    "@vscode/test-cli": "^0.0.15",
-    "@vscode/test-electron": "^3.0.0"
+    "typescript-eslint": "^8.61.1"
   },
   "overrides": {
     "diff": "^8.0.4",
