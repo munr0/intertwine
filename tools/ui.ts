@@ -25,6 +25,8 @@ export async function openUi(name: ScenarioName, options: Partial<LaunchOptions>
 		await (await window.graph()).getByRole('button', { name: 'Move Terminal' }).click();
 		const home = window.page.locator('.part.panel .composite-bar .action-label', { hasText: 'Terminal' });
 		await until('the Terminal to move', async () => !await home.count());
+		// It usually opens a terminal by itself. Asking for one too soon would make a second.
+		await window.page.locator('.terminal-wrapper.active').first().waitFor({ timeout: 3000 }).catch(() => undefined);
 		await window.focusTerminal();
 	}
 	// The page can be made anew when views move, so look for it again.

@@ -117,7 +117,7 @@ export async function start(options: LaunchOptions): Promise<Session> {
 		options.open,
 	];
 	// Set when this runs inside a VS Code terminal, where it would make Code.exe start as plain Node or join that window.
-	const env = Object.fromEntries(Object.entries({ ...gitEnv(), ...options.env })
+	const env = Object.fromEntries(Object.entries({ ...gitEnv(), HISTFILE: '/dev/null', ...options.env })
 		.filter(([name]) => name !== 'ELECTRON_RUN_AS_NODE' && !name.startsWith('VSCODE_')));
 	const log = openSync(join(profile, 'code.log'), 'a');
 	const child = spawn(program, args, { detached: true, env, stdio: ['ignore', log, log] });
@@ -272,7 +272,16 @@ export class Window {
 
 	/** Shell integration marks each prompt; without it the first keys can arrive before the shell is ready. */
 	private async promptReady(): Promise<void> {
-		await until('the shell prompt', () => this.page.locator('.terminal-wrapper.active .xterm-decoration.terminal-command-decoration').count(), 30_000);
+		const terminal = this.page.locator('.terminal-wrapper.active').first();
+		await until('the shell prompt', () => terminal.locator('.xterm-decoration.terminal-command-decoration').count(), 30_000);
+		if (process.platform !== 'win32' || await terminal.getAttribute('data-private')) return;
+		// PowerShell adds every line to the user's own history file, and nothing in the environment can stop it.
+		// This does, and isn't saved itself: PowerShell leaves out any line that contains the word "password".
+		await terminal.evaluate(element => { element.setAttribute('data-private', 'yes'); });
+		await terminal.locator('.xterm-helper-textarea').first().focus();
+		await this.page.keyboard.type('Set-PSReadLineOption -HistorySaveStyle SaveNothing -PredictionSource None; \'history\' + \' off\' # no password');
+		await this.page.keyboard.press('Enter');
+		await until('the shell to stop saving history', () => terminal.locator('.xterm-rows > div', { hasText: /^\s*history\soff/ }).count());
 	}
 
 	async focusTerminal(): Promise<void> {
