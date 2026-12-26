@@ -1,31 +1,19 @@
 // Named cases for the core that random repos don't reach: limits, missing trunks, shallow clones,
 // operations in progress, and repos with a great many refs.
 
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quietFetch } from '../../src/core/fetch.ts';
 import { Git } from '../../src/core/git.ts';
 import { matchCommits } from '../../src/core/match.ts';
-import { findDirs, readGraph, type GraphOptions } from '../../src/core/graph.ts';
+import type { GraphCache, GraphOptions } from '../../src/core/graph.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
-import { git, RepoBuilder, removeTemp, tempDir } from '../repo.ts';
+import { git, graphOf, maybeGraph, RepoBuilder, removeTemp, tempDir } from '../repo.ts';
 
 const root = tempDir('cases');
 let count = 0;
 const folder = () => join(root, `repo-${count++}`);
-
-async function maybeGraph(dir: string, options?: GraphOptions): Promise<Graph | undefined> {
-	const repo = new Git(dir);
-	const dirs = await findDirs(repo);
-	return dirs && readGraph(repo, dirs, options);
-}
-
-async function graphOf(dir: string, options?: GraphOptions): Promise<Graph> {
-	const graph = await maybeGraph(dir, options);
-	assert(graph, 'no graph');
-	return graph;
-}
 
 /** Every parent is present, so no line can just stop. */
 function assertConnected(graph: Graph): void {
@@ -37,16 +25,14 @@ const names = (graph: Graph) => graph.branches.map(branch => branch.name).sort()
 
 function feature(trunkLength: number, fork: number, own = 1): RepoBuilder {
 	const builder = new RepoBuilder().chain('T', trunkLength).chain('F', own, `T${fork}`);
-	builder.head = 'work';
-	return builder.branch('origin/main', `T${trunkLength}`).branch('work', `F${own}`);
+	return builder.on('work').branch('origin/main', `T${trunkLength}`).branch('work', `F${own}`);
 }
 
 check('trunk setting wins, then origin/HEAD, then main, then master', async () => {
 	const dir = folder();
 	const builder = new RepoBuilder().chain('T', 3).chain('F', 1, 'T1')
 		.branch('work', 'F1').branch('main', 'T2').branch('master', 'T1').branch('origin/master', 'T3').branch('develop', 'T3').branch('origin/main', 'T3');
-	builder.head = 'work';
-	builder.build(dir, { checkout: false });
+	builder.on('work').build(dir, { checkout: false });
 	equal((await graphOf(dir)).trunk?.name, 'origin/main', 'from origin/HEAD');
 	equal((await graphOf(dir, { trunk: 'develop' })).trunk?.name, 'develop', 'from the setting');
 	equal((await graphOf(dir, { trunk: 'origin/master' })).trunk?.name, 'origin/master', 'from the setting, a remote branch');
@@ -65,8 +51,7 @@ check('trunk setting wins, then origin/HEAD, then main, then master', async () =
 check('no trunk: only the selected branch', async () => {
 	const dir = folder();
 	const builder = new RepoBuilder().chain('A', 3).chain('B', 2, 'A2').branch('work', 'A3').branch('other', 'B2');
-	builder.head = 'work';
-	builder.build(dir, { checkout: false });
+	builder.on('work').build(dir, { checkout: false });
 	for (const options of [{}, { trunk: 'nope' }]) {
 		const graph = await graphOf(dir, options);
 		equal(graph.trunk, undefined, 'trunk');
@@ -79,8 +64,7 @@ check('no trunk: only the selected branch', async () => {
 check('a branch with no commits of its own shows trunk and its tip', async () => {
 	const dir = folder();
 	const builder = new RepoBuilder().chain('T', 40).branch('origin/main', 'T40').branch('work', 'T30').branch('other', 'T35');
-	builder.head = 'work';
-	builder.build(dir, { checkout: false });
+	builder.on('work').build(dir, { checkout: false });
 	const graph = await graphOf(dir);
 	equal(names(graph), ['origin/main', 'work'], 'branches');
 	equal(graph.commits.filter(commit => !commit.gap).length, 21, 'trunk from its tip to 10 below the branch');
@@ -102,6 +86,29 @@ check('tags and stashes are never shown', async () => {
 	const graph = await graphOf(dir);
 	equal(names(graph), ['origin/main', 'work'], 'branches');
 	assert(!graph.commits.some(commit => commit.hash === hashes.get('X1')), 'the commit they point at is shown');
+});
+
+check('an unchanged repo is not read again, and any change is noticed', async () => {
+	const dir = folder();
+	feature(5, 3).build(dir);
+	const cache: GraphCache = {};
+	const read = (options?: GraphOptions) => graphOf(dir, { ...options, cache });
+	let last = await read();
+	assert(await read() === last, 'the same repo gave another graph');
+	const changes: Record<string, () => unknown> = {
+		'a commit': () => git(dir, 'commit', '-q', '--allow-empty', '-m', 'More'),
+		'a push': () => git(dir, 'update-ref', 'refs/remotes/origin/work', 'HEAD'),
+		'a new branch': () => git(dir, 'branch', 'idea'),
+		'a detached HEAD': () => git(dir, 'switch', '-q', '--detach'),
+		'a rebase in progress': () => mkdirSync(join(dir, '.git', 'rebase-merge')),
+	};
+	for (const [name, change] of Object.entries(changes)) {
+		change();
+		const next = await read();
+		assert(next !== last, `${name} was not noticed`);
+		last = next;
+	}
+	assert(await read({ trunkContext: 1 }) !== last, 'a setting was not noticed');
 });
 
 check('limits say what they left out and never drop a connection', async () => {
@@ -139,8 +146,7 @@ check('a shallow clone says its history is cut', async () => {
 check('histories that share nothing are both shown whole', async () => {
 	const dir = folder();
 	const builder = new RepoBuilder().chain('T', 30).chain('O', 3).branch('main', 'T30').branch('work', 'O3');
-	builder.head = 'work';
-	builder.build(dir, { checkout: false });
+	builder.on('work').build(dir, { checkout: false });
 	const graph = await graphOf(dir);
 	assertConnected(graph);
 	equal(graph.commits.filter(commit => !commit.trunk).map(commit => commit.subject), ['O3', 'O2', 'O1'], 'own commits');
@@ -153,8 +159,7 @@ check('operations in progress are recognised', async () => {
 		.commit('F1', { parents: ['T1'], files: { b: '1\n' } }).commit('F2', { parents: ['F1'], files: { a: '3\n' } })
 		.commit('S1', { parents: ['F1'] })
 		.branch('main', 'T2').branch('work', 'F2').branch('stacked', 'S1');
-	builder.head = 'work';
-	const hashes = builder.build(dir);
+	const hashes = builder.on('work').build(dir);
 	const fails = (...args: string[]) => { try { git(dir, ...args); } catch { return; } throw new Error(`git ${args[0]} should have stopped`); };
 	equal((await graphOf(dir)).operation, undefined, 'at rest');
 	fails('merge', 'main');
@@ -210,8 +215,7 @@ check('rewritten commits are matched by patch, then by author, date and subject'
 		.commit('Reworded', { parents: ['Conflicts'], files: { 'c.txt': 'c\n' } })
 		.commit('Dropped', { parents: ['Reworded'], files: { 'd.txt': 'd\n' } })
 		.branch('main', 'T2').branch('work', 'Dropped');
-	builder.head = 'work';
-	const hashes = builder.build(dir);
+	const hashes = builder.on('work').build(dir);
 	git(dir, 'commit', '-q', '--allow-empty', '-m', 'No diff');
 	const strange = ['[diff]', 'noprefix = true', 'external = nope', '[color]', 'ui = always', '[format]', 'pretty = oneline', '[log]', 'showSignature = true', ''];
 	appendFileSync(join(dir, '.git', 'config'), strange.join('\n'));

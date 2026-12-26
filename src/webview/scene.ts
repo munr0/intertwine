@@ -12,8 +12,6 @@ const RADIUS = 4.5;
 /** Four dashes and gaps go around a dot. */
 const GAP = 2.8;
 const DASH = 2 * Math.PI * RADIUS / 4 - GAP;
-/** How visible a commit that is only on a remote is. High contrast themes need it stronger. */
-const faintest = () => document.body.classList.contains('vscode-high-contrast') ? 0.6 : 0.4;
 
 export interface Handlers {
 	/** `stay` keeps the keyboard in the graph. */
@@ -79,15 +77,14 @@ export class Scene {
 	/** The row that the pointer is on, once it has moved there, and where the pointer was last. */
 	private pointed?: HTMLElement;
 	private pointer = { x: -1, y: -1 };
-	/** Set when the focused row went away, and another has to take its focus. */
-	private pendingFocus = false;
+	/** The distance between lanes that the layout was last placed with, or `undefined` if it couldn't be. */
+	private laneWidth?: number;
 
 	constructor(scroll: HTMLElement, handlers: Handlers) {
 		this.scroll = scroll;
 		this.handlers = handlers;
-		new ResizeObserver(() => this.place(true)).observe(scroll);
-		// Another theme can need other shades.
-		new MutationObserver(() => this.place(true)).observe(document.body, { attributeFilter: ['class'] });
+		// Nothing else depends on the size, so most of the time there is nothing to do.
+		new ResizeObserver(() => this.fitLanes() !== this.laneWidth && this.place(true)).observe(scroll);
 		// On the document, so keys work as soon as VS Code focuses the view, before any row has been clicked.
 		document.addEventListener('keydown', event => {
 			if (!(event.target as Element).closest('select, button')) this.onKey(event);
@@ -116,17 +113,22 @@ export class Scene {
 		this.place(instant || !this.items.size);
 	}
 
+	/** However many lanes there are, they never take more than a third of the width. `undefined` when there is nothing to draw, or nowhere. */
+	private fitLanes(): number | undefined {
+		const { clientWidth } = this.scroll;
+		return this.result && clientWidth ? Math.min(LANE, (clientWidth / 3 - PAD) / this.result.width) : undefined;
+	}
+
 	/** Gives everything its new place, and sets it moving. */
 	private place(instant: boolean): void {
-		if (!this.result || !this.graph || !this.scroll.clientWidth) return;
-		const { rows, edges, width, folded } = this.result;
-		// However many lanes there are, they never take more than a third of the width.
-		const laneWidth = Math.min(LANE, (this.scroll.clientWidth / 3 - PAD) / width);
+		const laneWidth = this.laneWidth = this.fitLanes();
+		if (laneWidth === undefined) return;
+		const { rows, edges, width, folded } = this.result!;
 		const xOf = (lane: number) => PAD + lane * laneWidth;
 		const target = new Map(rows.map((row, i) => [row.id, { x: xOf(row.lane ?? 0), y: i * ROW + ROW / 2 }]));
 		const places = new Map([...this.items].map(([key, item]) => [key, { ...item.at.now }]));
 		const before = (id: string) => places.get(this.keys.get(id) ?? '');
-		const byHash = new Map(this.graph.commits.map(commit => [commit.hash, commit]));
+		const byHash = new Map(this.graph!.commits.map(commit => [commit.hash, commit]));
 
 		/** Where something new grows from: its fold, or else the nearest commit below it that was here before. */
 		const origin = (row: Row) => {
@@ -199,7 +201,9 @@ export class Scene {
 			if (progress < 1) return;
 			this.canvas.style.height = `${height}px`;
 			this.canvas.classList.remove('moving');
+			const before = this.items.size + this.lines.size;
 			for (const map of [this.items, this.lines]) for (const [key, { leaving }] of map) if (leaving) map.delete(key);
+			if (this.items.size + this.lines.size === before) return;
 			for (const [id, key] of this.keys) if (!this.items.has(key)) this.keys.delete(id);
 			this.join();
 		}, instant);
@@ -229,12 +233,13 @@ export class Scene {
 
 		// Focus stays on the same commit. If that is gone, it moves to whatever took its place.
 		const focused = document.activeElement?.closest<HTMLElement>('.row');
+		let gone = false;
 		if (!live.some(row => row.id === this.current)) {
 			const order = this.rows.selectAll<HTMLElement, Item>('.row').data().map(item => item.row.id);
 			const index = order.indexOf(this.current ?? '');
 			const next = order.slice(Math.max(0, index)).find(id => live.some(row => row.id === id));
 			this.current = next ?? live[index < 0 ? 0 : live.length - 1]?.id;
-			if (focused) this.pendingFocus = true;
+			gone = !!focused;
 		}
 
 		this.edges.selectAll<SVGPathElement, Line>('path').data(this.lines.values(), line => line.key).join('path')
@@ -278,8 +283,7 @@ export class Scene {
 				fill(all[i], item.row, graph, names.get(item.row.id) ?? []);
 			});
 
-		if (this.pendingFocus) {
-			this.pendingFocus = false;
+		if (gone) {
 			this.focus(this.current);
 		} else if (focused?.isConnected && document.activeElement !== focused) {
 			// Moving an element among its siblings takes its focus away.
@@ -418,8 +422,8 @@ export class Scene {
 	}
 }
 
-/** `shown` and `faint` go from 0 to 1. */
-const opacity = (shown: number, faint: number) => shown * (1 - (1 - faintest()) * faint);
+/** `shown` and `faint` go from 0 to 1. How much a faint one fades depends on the theme, so `style.css` says. */
+const opacity = (shown: number, faint: number) => faint ? `calc(${shown} * (1 - ${faint} * var(--fade)))` : String(shown);
 
 const circle = (r: number, y = 0) => `M${-r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 

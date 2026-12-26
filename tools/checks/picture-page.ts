@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, equal, run } from '../check.ts';
-import { GraphPage, graphOf, openBrowser } from '../page.ts';
+import { GraphPage, openBrowser } from '../page.ts';
 import { graphOfHistory, random, randomHistory } from '../random.ts';
-import { removeTemp } from '../repo.ts';
+import { graphOf, removeTemp } from '../repo.ts';
 import { checkPicture } from '../rules.ts';
 import { buildScenario, scenarios, type Scenario, type ScenarioName } from '../scenarios.ts';
 import { project, until } from '../vscode.ts';
@@ -16,7 +16,16 @@ const built = new Map<ScenarioName, Scenario>();
 async function load(name: ScenarioName, options?: Parameters<typeof graphOf>[1]) {
 	const scenario = built.get(name) ?? buildScenario(name);
 	built.set(name, scenario);
-	return { graph: (await graphOf(scenario.dir, options))!, hash: (commit: string) => scenario.commits.get(commit)! };
+	return { graph: await graphOf(scenario.dir, options), hash: (commit: string) => scenario.commits.get(commit)! };
+}
+
+/** Opens a page that shows a scenario. */
+async function open(name: ScenarioName, options?: Parameters<typeof GraphPage.open>[1]) {
+	const { graph, hash } = await load(name);
+	const graphPage = await GraphPage.open(browser, options);
+	await graphPage.show(graph);
+	const { page } = graphPage;
+	return { graph, hash, graphPage, page, row: (commit: string) => page.locator(`.row[data-id="${hash(commit)}"]`) };
 }
 
 check('every colour comes from the theme', () => {
@@ -36,9 +45,8 @@ check(`${seeds} random graphs, as drawn, follow every rule`, async () => {
 			const graph = graphOfHistory(randomHistory(random(seed)), seed % 3 ? 10 : 2);
 			await page.show({ ...graph, root: `repo ${seed}` });
 			const picture = await page.picture();
-			if (picture.dots.every(dot => dot.x === picture.dots[0].x)) picture.laneWidth = 16;
 			try {
-				checkPicture(graph, { ...picture, laneWidth: 16 });
+				checkPicture(graph, picture);
 			} catch (error) {
 				throw new Error(`SEED=${seed} SEEDS=1: ${(error as Error).message}`, { cause: error });
 			}
@@ -54,7 +62,7 @@ check('every scenario, as drawn, follows every rule', async () => {
 		const { graph } = await load(name);
 		await page.show(graph);
 		try {
-			checkPicture(graph, { ...await page.picture(), laneWidth: 16 });
+			checkPicture(graph, await page.picture());
 		} catch (error) {
 			throw new Error(`${name}: ${(error as Error).message}`, { cause: error });
 		}
@@ -63,22 +71,20 @@ check('every scenario, as drawn, follows every rule', async () => {
 });
 
 check('one commit 300 behind does not show 300 rows, and the fold opens and closes', async () => {
-	const { graph, hash } = await load('behind');
-	const page = await GraphPage.open(browser);
-	await page.show(graph);
-	const rows = page.page.locator('.row');
+	const { graph, hash, graphPage, page } = await open('behind');
+	const rows = page.locator('.row');
 	// Your commit, trunk's tip, the fold, the fork and 10 below it, and the row that says history goes on.
 	equal(await rows.count(), 1 + 1 + 1 + 1 + 10 + 1, 'rows');
-	const fold = page.page.locator('.row.fold');
+	const fold = page.locator('.row.fold');
 	equal(await fold.innerText(), '299 commits on origin/main', 'fold');
 	await fold.click();
-	await page.still();
+	await graphPage.still();
 	equal(await rows.count(), 15 + 299, 'rows when open');
 	equal(await fold.getAttribute('aria-expanded'), 'true', 'aria-expanded');
-	checkPicture(graph, { ...await page.picture(), laneWidth: 16 }, new Set([`fold:${hash('T31')}`]));
+	checkPicture(graph, await graphPage.picture(), new Set([`fold:${hash('T31')}`]));
 	await fold.focus();
-	await page.page.keyboard.press('ArrowLeft');
-	await page.still();
+	await page.keyboard.press('ArrowLeft');
+	await graphPage.still();
 	equal(await rows.count(), 15, 'rows when closed again');
 	assert((await rows.last().innerText()).includes('Older history is not shown'), 'the last row must say that history goes on');
 	await page.close();
@@ -118,10 +124,8 @@ check('sync state is drawn on every commit and line', async () => {
 });
 
 check('each row has its branch colour, author and subject', async () => {
-	const { graph } = await load('team');
-	const page = await GraphPage.open(browser);
-	await page.show(graph);
-	const rows = await page.page.locator('.row').evaluateAll(rows => rows.map(row => {
+	const { graph, page } = await open('team');
+	const rows = await page.locator('.row').evaluateAll(rows => rows.map(row => {
 		const dot = document.querySelector<SVGGElement>(`#dots > [data-id="${row.getAttribute('data-id')!}"]`)!;
 		return {
 			id: row.getAttribute('data-id')!, subject: row.querySelector('.subject')!.textContent, author: row.querySelector('.author')?.textContent,
@@ -168,11 +172,8 @@ check('long branch names are shortened and never push the subject out of view', 
 });
 
 check('hovering shows the details, and they never stay behind', async () => {
-	const { graph, hash } = await load('team');
-	const { page, ...rest } = await GraphPage.open(browser, { height: 600 }).then(graphPage => ({ page: graphPage.page, graphPage }));
-	await rest.graphPage.show(graph);
+	const { graph, hash, graphPage, page, row } = await open('team', { height: 600 });
 	const card = page.locator('#details');
-	const row = (name: string) => page.locator(`.row[data-id="${hash(name)}"]`);
 	await row('F2').hover();
 	await card.waitFor();
 	const text = await card.innerText();
@@ -188,13 +189,13 @@ check('hovering shows the details, and they never stay behind', async () => {
 	await card.waitFor({ state: 'hidden' });
 	await page.waitForTimeout(500);
 	assert(await card.isHidden(), 'the details came back after a click');
-	equal((await rest.graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: false }, 'clicking opens the commit');
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: false }, 'clicking opens the commit');
 
 	const hides: Record<string, () => Promise<unknown>> = {
 		'leaving the row': () => page.mouse.move(400, 595),
 		scrolling: () => page.mouse.wheel(0, 100),
 		Escape: async () => { await page.keyboard.press('Escape'); },
-		'a new graph': () => rest.graphPage.show({ ...graph }),
+		'a new graph': () => graphPage.show({ ...graph }),
 	};
 	await page.setViewportSize({ width: 760, height: 300 });
 	for (const [name, act] of Object.entries(hides)) {
@@ -211,10 +212,7 @@ check('hovering shows the details, and they never stay behind', async () => {
 });
 
 check('rows that move under a pointer that is still do not open details', async () => {
-	const { graph } = await load('team');
-	const graphPage = await GraphPage.open(browser);
-	const { page } = graphPage;
-	await graphPage.show(graph);
+	const { graphPage, page } = await open('team');
 	await graphPage.send({ type: 'offer' });
 	await page.locator('#stay').click();
 	await page.waitForTimeout(600);
@@ -265,10 +263,7 @@ check('a very long message can be read to its end, and never blocks the rows bel
 });
 
 check('ordinary details fit beside a terminal in a panel of the usual size', async () => {
-	const { graph } = await load('team');
-	const graphPage = await GraphPage.open(browser, { width: 395, height: 190 });
-	const { page } = graphPage;
-	await graphPage.show(graph);
+	const { page } = await open('team', { width: 395, height: 190 });
 	const cut: string[] = [];
 	for (const row of await page.locator('.row:not(.fold, .gap)').all()) {
 		await row.scrollIntoViewIfNeeded();
@@ -288,10 +283,7 @@ check('ordinary details fit beside a terminal in a panel of the usual size', asy
 });
 
 check('everything works from the keyboard', async () => {
-	const { graph, hash } = await load('team');
-	const graphPage = await GraphPage.open(browser, { height: 240 });
-	const { page } = graphPage;
-	await graphPage.show(graph);
+	const { graph, hash, graphPage, page } = await open('team', { height: 240 });
 	const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-id'));
 	// The pointer rests on the graph, as it does on most desks, so rows also slide out from under it.
 	await page.mouse.move(300, 150);
@@ -336,7 +328,6 @@ check('everything works from the keyboard', async () => {
 	const outline = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
 	equal(outline, 'solid', 'focus is visible');
 
-	// The focused commit goes away: focus moves to what took its place, not to nowhere.
 	// Trunk gets a new commit, which moves the row in the list. The row keeps the focus.
 	const [tip, above] = [graph.trunk!.hash, 'f'.repeat(40)];
 	const moved = structuredClone(graph);
@@ -352,6 +343,7 @@ check('everything works from the keyboard', async () => {
 		await graphPage.send({ type: 'graph', graph, answered: Infinity });
 	}
 	await graphPage.still();
+	// The focused commit goes away: focus moves to what took its place, not to nowhere.
 	await page.keyboard.press('Home');
 	await graphPage.show({ ...graph, head: { ...graph.head, hash: hash('F3') }, branches: graph.branches.map(branch => branch.name === 'login' ? { ...branch, hash: hash('F3') } : branch), commits: graph.commits.filter(commit => commit.hash !== hash('F4')) });
 	equal(await focused(), graph.commits.filter(commit => commit.hash !== hash('F4'))[0].hash, 'focus after its commit went away');
@@ -359,10 +351,7 @@ check('everything works from the keyboard', async () => {
 });
 
 check('the dropdown lists branches in order, and the arrow keys only browse', async () => {
-	const { graph } = await load('team');
-	const graphPage = await GraphPage.open(browser);
-	const { page } = graphPage;
-	await graphPage.show(graph);
+	const { graph, graphPage, page } = await open('team');
 	const select = page.locator('#branch');
 	equal(await select.locator('option').allInnerTexts(), ['login-wide', 'login', 'main'], 'branches, most recently committed first');
 	equal(await select.inputValue(), 'login', 'the checked-out branch');
@@ -418,14 +407,12 @@ check('a note above the list never moves it', async () => {
 });
 
 check('commits of yours that are merged already are not called trunk, and a detached HEAD says where it is', async () => {
-	const { graph } = await load('continued');
-	const page = await GraphPage.open(browser);
-	await page.show(graph);
-	equal(await page.page.locator('.row.fold').allInnerTexts(), ['4 commits already merged into origin/main', '4 commits on origin/main'], 'folds');
+	const { graphPage, page } = await open('continued');
+	equal(await page.locator('.row.fold').allInnerTexts(), ['4 commits already merged into origin/main', '4 commits on origin/main'], 'folds');
 	const team = await load('team');
 	const { branch: _, ...head } = team.graph.head;
-	await page.show({ ...team.graph, head });
-	equal(await page.page.locator('.row.head .branch').allTextContents(), ['HEAD', 'login'], 'labels at a detached HEAD');
+	await graphPage.show({ ...team.graph, head });
+	equal(await page.locator('.row.head .branch').allTextContents(), ['HEAD', 'login'], 'labels at a detached HEAD');
 	await page.close();
 });
 
@@ -446,30 +433,26 @@ check('a merge has a stub only when its other side is hidden', async () => {
 });
 
 check('odd text is shown as it is', async () => {
-	const { graph } = await load('alone');
-	const page = await GraphPage.open(browser);
-	await page.show(graph);
-	const subjects = await page.page.locator('.subject').allInnerTexts();
+	const { graph, graphPage, page } = await open('alone');
+	const subjects = await page.locator('.subject').allInnerTexts();
 	assert(subjects.includes('<b>Not bold</b> & "quoted"'), 'HTML in a subject must not be read as HTML');
 	assert(subjects.includes('(no message)'), 'an empty message needs a stand-in');
-	equal(await page.page.locator('.author').evaluateAll(authors => authors.map(author => author.getAttribute('data-initials'))), ['AP', 'ZÅ', 'AP', 'AP'], 'initials');
-	assert((await page.page.locator('#note').innerText()).includes('intertwine.trunk'), 'the note must name the setting');
-	assert(await page.page.locator('#note').evaluate(note => note.scrollWidth <= note.clientWidth), 'the note must fit');
-	await page.show({ ...graph, badTrunk: 'nope' });
-	const note = await page.page.locator('#note').innerText();
+	equal(await page.locator('.author').evaluateAll(authors => authors.map(author => author.getAttribute('data-initials'))), ['AP', 'ZÅ', 'AP', 'AP'], 'initials');
+	assert((await page.locator('#note').innerText()).includes('intertwine.trunk'), 'the note must name the setting');
+	assert(await page.locator('#note').evaluate(note => note.scrollWidth <= note.clientWidth), 'the note must fit');
+	await graphPage.show({ ...graph, badTrunk: 'nope' });
+	const note = await page.locator('#note').innerText();
 	assert(note.includes('nope') && note.includes('intertwine.trunk'), 'the note must name the missing branch and the setting');
-	await page.send({ type: 'empty', text: 'No commits yet.' });
-	equal(await page.page.locator('#intertwine').innerText(), 'No commits yet.', 'a plain message instead of a graph');
+	await graphPage.send({ type: 'empty', text: 'No commits yet.' });
+	equal(await page.locator('#intertwine').innerText(), 'No commits yet.', 'a plain message instead of a graph');
 	await page.close();
 });
 
 check('lanes keep their colours and places when another branch changes', async () => {
-	const { graph, hash } = await load('team');
-	const page = await GraphPage.open(browser);
-	await page.show(graph);
-	const look = () => page.page.locator('#dots > g').evaluateAll(groups => Object.fromEntries(groups.map(group => [group.getAttribute('data-id'), [getComputedStyle(group.querySelector('.face')!).stroke, /translate\((\S+)/.exec(group.getAttribute('transform')!)![1]]])));
+	const { graph, hash, graphPage, page } = await open('team');
+	const look = () => page.locator('#dots > g').evaluateAll(groups => Object.fromEntries(groups.map(group => [group.getAttribute('data-id'), [getComputedStyle(group.querySelector('.face')!).stroke, /translate\((\S+)/.exec(group.getAttribute('transform')!)![1]]])));
 	const before = await look();
-	await page.show({ ...graph, branches: graph.branches.filter(branch => branch.name !== 'login-wide'), commits: graph.commits.filter(commit => commit.hash !== hash('P1')) });
+	await graphPage.show({ ...graph, branches: graph.branches.filter(branch => branch.name !== 'login-wide'), commits: graph.commits.filter(commit => commit.hash !== hash('P1')) });
 	const { [hash('P1')]: _, ...rest } = before;
 	equal(await look(), rest, 'colour and lane of every other commit');
 	await page.close();

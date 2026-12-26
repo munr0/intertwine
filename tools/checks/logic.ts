@@ -1,21 +1,11 @@
-// The core compared with the plain queries in SPEC.md, section 12, on random repos and named cases.
+// The core compared with the plain queries in SPEC.md, section 12, on random repos.
 
 import { join } from 'node:path';
-import { Git } from '../../src/core/git.ts';
-import { findDirs, readGraph, type GraphOptions } from '../../src/core/graph.ts';
-import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
 import { fromCommits, randomRepo, type Answer } from '../random.ts';
-import { gitAsync, removeTemp, tempDir } from '../repo.ts';
+import { gitAsync, graphOf, removeTemp, tempDir } from '../repo.ts';
 
 const root = tempDir('logic');
-
-async function graphOf(dir: string, options?: GraphOptions): Promise<Graph> {
-	const git = new Git(dir);
-	const graph = await readGraph(git, (await findDirs(git))!, options);
-	assert(graph, 'no graph');
-	return graph;
-}
 
 const short = (hashes: Iterable<string>) => [...hashes].map(hash => hash.slice(0, 9)).sort();
 
@@ -39,6 +29,7 @@ async function plain(dir: string, context: number, trunk: string | undefined, re
 	const tips = ['HEAD', ...shown];
 	const own = new Set(await list('rev-list', ...tips, ...trunk ? ['--not', trunk] : []));
 	const expected = new Set(own);
+	const below = new Set<string>();
 	if (trunk) {
 		const spine = await list('rev-list', '--first-parent', trunk);
 		const touched = new Set<string>();
@@ -55,9 +46,10 @@ async function plain(dir: string, context: number, trunk: string | undefined, re
 			if (end >= 0) depth = Math.max(depth, spine.indexOf(line[end]));
 		}
 		for (const hash of spine.slice(0, depth + context + 1)) expected.add(hash);
+		for (const hash of spine.slice(depth, depth + context + 1)) below.add(hash);
 	}
 	return {
-		trunk, shown, own, expected,
+		trunk, shown, own, expected, context: below,
 		localOnly: new Set(await list('rev-list', '--branches', 'HEAD', '--not', '--remotes')),
 		remoteOnly: new Set(await list('rev-list', '--remotes', '--not', '--branches', 'HEAD')),
 	};
@@ -89,7 +81,7 @@ async function findAnswer(dir: string, context: number, slow: boolean) {
 	if (slow) {
 		// Proves the quick answer as well as the core.
 		const other = await plain(dir, context, trunk, names, selected);
-		for (const key of ['shown', 'own', 'expected', 'localOnly', 'remoteOnly'] as const) equal(short(answer[key]), short(other[key]), `the two answers differ on ${key}`);
+		for (const key of ['shown', 'own', 'expected', 'context', 'localOnly', 'remoteOnly'] as const) equal(short(answer[key]), short(other[key]), `the two answers differ on ${key}`);
 	}
 	return { ...answer, facts, worktrees: linked, locals: real.filter(([ref]) => ref.startsWith('refs/heads/')) };
 }
@@ -104,6 +96,7 @@ async function compare(dir: string, context: number, slow: boolean): Promise<voi
 	equal(real.length, new Set(real.map(commit => commit.hash)).size, 'commits listed twice');
 	equal(short(real.map(commit => commit.hash)), short(answer.expected), 'shown commits');
 	equal(short(real.filter(commit => !commit.trunk).map(commit => commit.hash)), short(answer.own), 'commits not on trunk');
+	equal(short(real.filter(commit => commit.context).map(commit => commit.hash)), short(answer.context), 'trunk below the branches');
 	for (const commit of real) {
 		const id = commit.hash.slice(0, 9);
 		const [parents, author, date, subject, message] = answer.facts.get(commit.hash)!;

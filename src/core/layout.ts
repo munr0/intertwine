@@ -17,7 +17,6 @@ export interface Row {
 }
 
 export interface Edge {
-	id: string;
 	from: string;
 	to: string;
 	/** The line that carries on from a commit to its first parent. The others are merges. */
@@ -85,7 +84,7 @@ export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memo
 			const targetRow = rowOf.get(parent)!;
 			let strip = own;
 			if (parent === node.first) {
-				own.bottom = Math.max(own.bottom, target === own ? own.bottom : targetRow - 1);
+				own.bottom = Math.max(own.bottom, targetRow - 1);
 			} else if (target.nodes[0].id === parent) {
 				// Nothing sits above the parent in its lane, so the line can come down it.
 				strip = target;
@@ -97,7 +96,7 @@ export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memo
 				strip.top = Math.min(strip.top, row + 1);
 				tracks.set(key, strip);
 			}
-			edges.push({ id: `${node.id}>${parent}`, from: node.id, to: parent, first: parent === node.first, strip, line: parent === node.first ? own.name : target.name });
+			edges.push({ from: node.id, to: parent, first: parent === node.first, strip, line: parent === node.first ? own.name : target.name });
 		}
 	}
 
@@ -127,8 +126,8 @@ export function layout(graph: Graph, open: ReadonlySet<string> = new Set(), memo
 function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: Node[]; spine: Set<string>; folded: Map<string, string> } {
 	const byHash = new Map(graph.commits.map(commit => [commit.hash, commit]));
 	const line = (from = '') => {
-		const hashes = new Map<string, number>();
-		for (let commit = byHash.get(from); commit; commit = byHash.get(commit.parents[0])) hashes.set(commit.hash, hashes.size);
+		const hashes = new Set<string>();
+		for (let commit = byHash.get(from); commit; commit = byHash.get(commit.parents[0])) hashes.add(commit.hash);
 		return hashes;
 	};
 	const spine = line(graph.trunk?.hash);
@@ -136,15 +135,8 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 
 	const keep = new Set([graph.head.hash, ...graph.branches.map(branch => branch.hash)]);
 	for (const commit of graph.commits) if (!commit.trunk) for (const parent of commit.parents) keep.add(parent);
-	// How far down trunk the shown branches reach. Everything below that is context, and stays.
-	const depth = new Map<string, number>();
-	let deepest = 0;
-	for (const commit of graph.commits.toReversed()) {
-		depth.set(commit.hash, spine.get(commit.hash) ?? Math.min(...commit.parents.map(parent => depth.get(parent)!)));
-		if (commit.trunk && keep.has(commit.hash) && commit.hash !== graph.trunk?.hash) deepest = Math.max(deepest, Math.min(depth.get(commit.hash)!, spine.size));
-	}
-	const foldable = (commit: Commit) => commit.trunk && !keep.has(commit.hash)
-		&& (commit.gap ? commit.gap.count !== undefined && spine.get(commit.hash)! < deepest : !spine.has(commit.hash) || spine.get(commit.hash)! < deepest);
+	// The end of the history that was loaded has no count, and is never folded away.
+	const foldable = (commit: Commit) => commit.trunk && !keep.has(commit.hash) && !commit.context && !(commit.gap && commit.gap.count === undefined);
 
 	const rows: Row[] = [];
 	const nodes: Node[] = [];
@@ -153,39 +145,37 @@ function fold(graph: Graph, open: ReadonlySet<string>): { rows: Row[]; nodes: No
 		rows.push({ id: commit.hash, commit, inside, line: '' });
 		nodes.push({ id: commit.hash, parents: commit.parents, first: commit.parents[0], commit });
 	};
-	for (let i = 0; i < graph.commits.length; i++) {
+	// Trunk's own commits and ones that were merged into it don't share a fold: they are on different lines.
+	const own = (commit: Commit) => spine.has(commit.hash);
+	for (let i = 0; i < graph.commits.length;) {
 		const run: Commit[] = [];
-		// Trunk's own commits and ones that were merged into it don't share a fold: they are on different lines.
-		const own = (commit: Commit) => spine.has(commit.hash);
 		while (i < graph.commits.length && foldable(graph.commits[i]) && (!run.length || own(run[0]) === own(graph.commits[i]))) run.push(graph.commits[i++]);
-		if (run.length >= MIN_FOLD) {
-			// Named after its oldest commit, so it stays the same fold as trunk grows.
-			const id = `fold:${run.at(-1)!.hash}`;
-			const count = run.reduce((sum, commit) => sum + (commit.gap?.count ?? 1), 0);
-			const merged = !own(run[0]);
-			rows.push({ id, fold: { count, open: open.has(id), merged }, line: '' });
-			if (open.has(id)) {
-				for (const commit of run) show(commit, id);
-			} else {
-				for (const commit of run) inFold.set(commit.hash, id);
-				// Merged commits can be from several branches. The fold follows yours, if it is one of them.
-				const along = run.findLast(commit => selected.has(commit.hash)) ?? run.at(-1)!;
-				nodes.push({ id, parents: run.flatMap(commit => commit.parents), first: along.parents[0] });
-				if (!merged) spine.set(id, spine.get(along.hash)!);
-			}
-		} else {
+		if (run.length < MIN_FOLD) {
+			if (!run.length) run.push(graph.commits[i++]);
 			for (const commit of run) show(commit);
+			continue;
 		}
-		if (i < graph.commits.length && !foldable(graph.commits[i])) show(graph.commits[i]);
-		// The next run starts here, so look at it again.
-		else i--;
+		// Named after its oldest commit, so it stays the same fold as trunk grows.
+		const id = `fold:${run.at(-1)!.hash}`;
+		const count = run.reduce((sum, commit) => sum + (commit.gap?.count ?? 1), 0);
+		const merged = !own(run[0]);
+		rows.push({ id, fold: { count, open: open.has(id), merged }, line: '' });
+		if (open.has(id)) {
+			for (const commit of run) show(commit, id);
+			continue;
+		}
+		for (const commit of run) inFold.set(commit.hash, id);
+		// Merged commits can be from several branches. The fold follows yours, if it is one of them.
+		const along = run.findLast(commit => selected.has(commit.hash)) ?? run.at(-1)!;
+		nodes.push({ id, parents: run.flatMap(commit => commit.parents), first: along.parents[0] });
+		if (!merged) spine.add(id);
 	}
 	const placeOf = (hash: string) => inFold.get(hash) ?? hash;
 	for (const node of nodes) {
 		node.parents = [...new Set(node.parents.map(placeOf))].filter(parent => parent !== node.id);
 		node.first &&= placeOf(node.first);
 	}
-	return { rows, nodes, spine: new Set(spine.keys()), folded: inFold };
+	return { rows, nodes, spine, folded: inFold };
 }
 
 /** Splits the graph into lines of first parents. Each keeps one lane from end to end. */

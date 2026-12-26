@@ -97,7 +97,7 @@ export async function randomRepo(dir: string, seed: number): Promise<{ notes: st
 	const builder = new RepoBuilder();
 	for (const { name, ...commit } of history.commits) builder.commit(name, commit);
 	for (const [ref, name] of history.refs) builder.branch(ref.replace(/^refs\/(heads|remotes)\//, ''), name, ref.startsWith('refs/remotes/'));
-	if (!history.detached) builder.head = history.head;
+	if (!history.detached) builder.on(history.head);
 	const hashes = builder.build(dir, { checkout: false });
 	const notes: string[] = [];
 	if (history.detached) {
@@ -119,7 +119,8 @@ export async function randomRepo(dir: string, seed: number): Promise<{ notes: st
 }
 
 /** What the graph should hold, by full ref name and commit. */
-export interface Answer { trunk?: string; shown: Set<string>; own: Set<string>; expected: Set<string>; localOnly: Set<string>; remoteOnly: Set<string> }
+/** `context` is trunk's own line from the oldest touched commit down. */
+export interface Answer { trunk?: string; shown: Set<string>; own: Set<string>; expected: Set<string>; context: Set<string>; localOnly: Set<string>; remoteOnly: Set<string> }
 
 const minus = (a: Set<string>, b: Set<string>) => new Set([...a].filter(item => !b.has(item)));
 
@@ -141,6 +142,7 @@ export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, 
 	if (trunk) for (const [ref, hash] of hashes) if ([...reach(hash)].some(item => mine.has(item) && !onTrunk.has(item))) shown.add(ref);
 	const own = minus(reach(head, ...[...shown].map(ref => hashes.get(ref)!)), onTrunk);
 	const expected = new Set(own);
+	const below = new Set<string>();
 	if (trunk) {
 		const line = (from: string) => {
 			const found: string[] = [];
@@ -158,10 +160,11 @@ export function fromCommits(parents: Map<string, string[]>, hashes: Map<string, 
 			if (end >= 0) depth = Math.max(depth, spine.indexOf(path[end]));
 		}
 		for (const hash of spine.slice(0, depth + context + 1)) expected.add(hash);
+		for (const hash of spine.slice(depth, depth + context + 1)) below.add(hash);
 	}
 	const locals = reach(head, ...[...hashes].filter(([ref]) => ref.startsWith('refs/heads/')).map(([, hash]) => hash));
 	const remotes = reach(...[...hashes].filter(([ref]) => ref.startsWith('refs/remotes/')).map(([, hash]) => hash));
-	return { trunk, shown, own, expected, localOnly: minus(locals, remotes), remoteOnly: minus(remotes, locals) };
+	return { trunk, shown, own, expected, context: below, localOnly: minus(locals, remotes), remoteOnly: minus(remotes, locals) };
 }
 
 /** The graph that the core would read from a repo with this history. */
@@ -178,6 +181,7 @@ export function graphOfHistory(history: History, context = 10): Graph {
 		parents: [...new Set(commit.parents.flatMap((parent, i) => answer.expected.has(parent) ? parent : i ? [] : 'gap:end'))],
 		hidden: commit.parents.filter((parent, i) => i && !answer.expected.has(parent)).length || undefined,
 		sync: answer.localOnly.has(commit.name) ? 'local' : answer.remoteOnly.has(commit.name) ? 'remote' : 'both', trunk: !answer.own.has(commit.name),
+		context: answer.context.has(commit.name) || undefined,
 	}));
 	if (commits.some(commit => commit.parents.includes('gap:end'))) {
 		commits.push({ ...base, hash: 'gap:end', author: '', subject: '', message: '', parents: [], sync: 'both', trunk: true, gap: {} });

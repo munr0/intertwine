@@ -25,9 +25,9 @@ export class Fetcher implements vscode.Disposable {
 		this.busy = busy;
 	}
 
-	/** Set when the last fetch failed. */
-	get stale(): Stale | undefined {
-		return this.git && this.records.get(this.git.cwd)?.stale;
+	/** Set when the last fetch of this repo failed. */
+	staleOf(git: Git): Stale | undefined {
+		return this.records.get(git.cwd)?.stale;
 	}
 
 	/** Fetches this repo from now on, starting at once. `undefined` stops it, when the graph is hidden. */
@@ -51,7 +51,7 @@ export class Fetcher implements vscode.Disposable {
 
 	/** Fetches again now if the last one failed: something may just have been fixed. */
 	retry(): void {
-		if (this.stale) void this.fetch();
+		if (this.git && this.staleOf(this.git)) void this.fetch();
 	}
 
 	private async fetch(): Promise<void> {

@@ -5,8 +5,8 @@ import { Git } from '../../src/core/git.ts';
 import { matchCommits, type Move } from '../../src/core/match.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
-import { GraphPage, graphOf, openBrowser, type Sample } from '../page.ts';
-import { git, pushFromTeammate, removeTemp } from '../repo.ts';
+import { GraphPage, openBrowser, type Sample } from '../page.ts';
+import { git, graphOf, pushFromTeammate, removeTemp } from '../repo.ts';
 import { buildScenario, type Scenario, type ScenarioName } from '../scenarios.ts';
 
 const browser = await openBrowser();
@@ -34,15 +34,21 @@ function assertTogether(sample: Sample): void {
 	}
 }
 
-/** Shows a graph, and samples every frame until all is still. */
-async function play(page: GraphPage, graph: Graph, moves: Move[] = []): Promise<Sample[]> {
-	await page.send({ type: 'graph', graph, moves, answered: Infinity });
+/** Samples every frame, from now until all is still. */
+async function untilStill(page: GraphPage): Promise<Sample[]> {
 	const samples = [await page.sample()];
 	while (samples.at(-1)!.moving) {
 		assert(samples.length < 60, 'the animation never ends');
 		await page.page.clock.runFor(FRAME);
 		samples.push(await page.sample());
 	}
+	return samples;
+}
+
+/** Shows a graph, and samples every frame of what happens. */
+async function play(page: GraphPage, graph: Graph, moves: Move[] = []): Promise<Sample[]> {
+	await page.send({ type: 'graph', graph, moves, answered: Infinity });
+	const samples = await untilStill(page);
 	assert(samples.length > 8, `only ${samples.length} frames: that is a jump, not an animation`);
 	samples.forEach(assertTogether);
 	return samples;
@@ -75,7 +81,7 @@ function assertOthersCalm(before: Sample, samples: Sample[]): void {
 
 const team = build('team');
 const page = await GraphPage.open(browser, { frozen: true, height: 700 });
-const read = async () => (await graphOf(team.dir))!;
+const read = () => graphOf(team.dir);
 const { dir, remote, commits } = team;
 
 check('commit: the new one grows in at the top of its lane', async () => {
@@ -161,9 +167,9 @@ check('reset: the commits that are gone fade out where they were', async () => {
 
 check('switching to another branch never puts old text over new', async () => {
 	const { dir } = build('conflict');
-	const before = (await graphOf(dir))!;
+	const before = await graphOf(dir);
 	git(dir, 'switch', '-q', before.head.branch === 'green' ? 'blue' : 'green');
-	const after = (await graphOf(dir))!;
+	const after = await graphOf(dir);
 	await page.show(before);
 	const [first, samples] = [await page.sample(), await play(page, after)];
 	const last = samples.at(-1)!;
@@ -216,20 +222,15 @@ check('opening and closing a fold unrolls it, and rolls it up again', async () =
 	const before = await page.sample();
 	const id = Object.keys(before.dots).find(item => item.startsWith('fold:'))!;
 	const fold = page.page.locator('.row.fold');
-	const inside = async (act: () => Promise<unknown>) => {
-		await act();
-		const samples = [await page.sample()];
-		while (samples.at(-1)!.moving) {
-			await page.page.clock.runFor(FRAME);
-			samples.push(await page.sample());
-		}
-		return samples;
+	const toggle = async () => {
+		await fold.dispatchEvent('click');
+		return untilStill(page);
 	};
-	const opening = await inside(() => fold.dispatchEvent('click'));
+	const opening = await toggle();
 	const shown = Object.keys(opening.at(-1)!.dots).filter(hash => !before.dots[hash]);
 	equal(shown.length, 11, 'commits in the fold');
 	assert(shown.every(hash => near(opening[0].dots[hash].y, before.dots[id].y)), 'they must come out of the fold');
-	const closing = await inside(() => fold.dispatchEvent('click'));
+	const closing = await toggle();
 	const last = closing.at(-2)!;
 	assert(shown.every(hash => Math.abs(last.dots[hash].y - before.dots[id].y) < 24), 'they must go back into the fold');
 	equal(Object.keys(closing.at(-1)!.dots).sort(), Object.keys(before.dots).sort(), 'dots, once closed');
@@ -254,11 +255,11 @@ check('when scrolled down, what you are reading stays put', async () => {
 
 /** Runs a command, and plays what becomes of the graph, with rewritten commits matched. */
 async function rewrite(where: GraphPage, scenario: Scenario, act: () => void) {
-	const old = (await graphOf(scenario.dir))!;
+	const old = await graphOf(scenario.dir);
 	await where.show(old);
 	const before = await where.sample();
 	act();
-	const graph = (await graphOf(scenario.dir))!;
+	const graph = await graphOf(scenario.dir);
 	const moves = await matchCommits(new Git(scenario.dir), old.commits, graph.commits);
 	const samples = await play(where, graph, moves);
 	return { before, moves, samples, old, graph };

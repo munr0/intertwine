@@ -1,5 +1,6 @@
 // The graph view in a real window: where it is, what it shows, and opening a commit.
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { git } from '../repo.ts';
 import { openUi, runUi, subjects } from '../ui.ts';
@@ -7,6 +8,14 @@ import { until } from '../vscode.ts';
 
 const [team, empty] = await Promise.all([openUi('team'), openUi('empty')]);
 const { window: { page }, graph, commits, window } = team;
+
+const inGraph = async () => await window.graphFocused() && await graph.evaluate(() => !!document.activeElement?.closest('.row'));
+/** While a diff from the last check is still opening, it can take the focus back. So this asks again, as a person would. */
+const focusGraph = () => until('keyboard focus in the graph', async () => {
+	await window.command('Intertwine: Focus on Graph View');
+	await sleep(500);
+	return inGraph();
+});
 
 check('the graph is a view in the bottom panel', async () => {
 	const panel = page.locator('.part.panel');
@@ -31,12 +40,7 @@ check('clicking a commit opens its changes in the multi-file diff', async () => 
 });
 
 check('the arrow keys and Enter work as soon as the view has focus', async () => {
-	// While the diff from the last check is still opening, it can take the focus back. So ask again, as a person would.
-	await until('keyboard focus in the graph', async () => {
-		await window.command('Intertwine: Focus on Graph View');
-		await new Promise(resolve => setTimeout(resolve, 500));
-		return graph.evaluate(() => document.hasFocus() && !!document.activeElement?.closest('.row'));
-	});
+	await focusGraph();
 	await page.keyboard.press('Home');
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
@@ -44,17 +48,12 @@ check('the arrow keys and Enter work as soon as the view has focus', async () =>
 });
 
 check('Space opens a commit and leaves the keyboard in the graph', async () => {
-	const inGraph = () => graph.evaluate(() => document.hasFocus() && !!document.activeElement?.closest('.row'));
-	await until('keyboard focus in the graph', async () => {
-		await window.command('Intertwine: Focus on Graph View');
-		await new Promise(resolve => setTimeout(resolve, 500));
-		return inGraph();
-	});
+	await focusGraph();
 	await page.keyboard.press('Home');
 	await page.keyboard.press(' ');
 	await page.locator('.tab', { hasText: 'Show sign-in errors' }).waitFor();
 	// The diff would have taken the focus by now.
-	await new Promise(resolve => setTimeout(resolve, 1000));
+	await sleep(1000);
 	assert(await inGraph(), 'the diff took the keyboard');
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press(' ');

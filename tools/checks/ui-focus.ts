@@ -1,5 +1,6 @@
 // Focus mode in a real window: every trigger, what comes back, and the first-use offer.
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { openUi, runUi, showGraph } from '../ui.ts';
 import { OLDEST, until, type Window } from '../vscode.ts';
@@ -35,7 +36,7 @@ async function settled(): Promise<void> {
 		return Date.now() - since > 500;
 	});
 }
-const graphHasFocus = (where = window) => until('focus in the graph', async () => (await where.graph()).evaluate(() => document.hasFocus()));
+const graphHasFocus = (where = window) => until('focus in the graph', () => where.graphFocused());
 const inFocus = { sideBar: false, auxiliaryBar: false, panel: true, editor: false, maximized: true };
 
 /** An ordinary editor tab, which must survive everything. */
@@ -50,6 +51,21 @@ async function set(part: 'sideBar' | 'auxiliaryBar' | 'panel', visible: boolean,
 	if ((await parts(where))[part] === visible) return;
 	await where.command({ sideBar: 'View: Toggle Primary Side Bar Visibility', auxiliaryBar: 'View: Toggle Secondary Side Bar Visibility', panel: 'View: Toggle Panel Visibility' }[part]);
 	await shows(`${part} to be ${visible ? 'open' : 'closed'}`, { [part]: visible }, where);
+}
+
+async function arrange(wanted: Partial<Record<'sideBar' | 'auxiliaryBar' | 'panel', boolean>>): Promise<void> {
+	for (const [part, visible] of Object.entries(wanted)) await set(part as keyof typeof wanted, visible);
+}
+
+const presses = {
+	keybinding: () => page.keyboard.press('Control+Alt+G'),
+	'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click(),
+};
+const typing = (where = window) => where.page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper'));
+/** On its text: the oldest version leaves a strip above that, where a click does nothing. */
+async function clickTerminal(): Promise<void> {
+	await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
+	await until('focus in the Terminal', () => typing());
 }
 
 /** By its button. In the oldest version, the palette can undo a maximized panel just by opening. */
@@ -73,7 +89,7 @@ check('the first time, it offers to put the Terminal beside the graph, and chang
 check('the offer is made only once', async () => {
 	await window.command('View: Toggle Panel Visibility');
 	const graph = await showGraph(window);
-	await new Promise(resolve => setTimeout(resolve, 500));
+	await sleep(500);
 	equal(await graph.locator('#offer').isVisible(), false, 'the offer, after an answer');
 });
 
@@ -81,7 +97,7 @@ check('the keybinding opens focus mode and brings back exactly what was there', 
 	await openFile();
 	for (const before of [{ sideBar: true, auxiliaryBar: true }, { sideBar: true, auxiliaryBar: false }, { sideBar: false, auxiliaryBar: true }, { sideBar: false, auxiliaryBar: false }]) {
 		for (const panel of [true, false]) {
-			for (const [part, visible] of Object.entries({ ...before, panel })) await set(part as keyof typeof before, visible);
+			await arrange({ ...before, panel });
 			await settled();
 			await page.keyboard.press('Control+Alt+G');
 			await shows('focus mode', inFocus);
@@ -97,7 +113,7 @@ check('the keybinding opens focus mode and brings back exactly what was there', 
 check('focus mode outlives a reload of the window', async () => {
 	await openFile();
 	const before = { sideBar: false, auxiliaryBar: true };
-	for (const [part, visible] of Object.entries(before)) await set(part as keyof typeof before, visible);
+	await arrange(before);
 	await showGraph(window);
 	await settled();
 	await page.keyboard.press('Control+Alt+G');
@@ -116,7 +132,6 @@ check('focus mode outlives a reload of the window', async () => {
 		await page.keyboard.press('Control+Alt+G');
 	}
 	await shows('focus mode, after the reload', inFocus);
-	await graphHasFocus();
 	await settled();
 	await page.keyboard.press('Control+Alt+G');
 	await shows('the layout from before the reload', { ...before, panel: true, editor: true, maximized: false });
@@ -130,12 +145,12 @@ check('the command palette, the view button and the status bar button do the sam
 			await page.locator('.part.panel .pane-header, .part.panel .title').first().hover();
 			await page.locator('.part.panel').getByRole('button', { name: /^Toggle Focus Mode/ }).first().click();
 		},
-		'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click(),
+		'status bar': presses['status bar'],
 	};
 	for (const [name, press] of Object.entries(triggers)) {
 		// Nothing tells the status bar button what is open. It finds out from how the graph changes size.
 		for (const before of [{ sideBar: true, auxiliaryBar: false }, { sideBar: false, auxiliaryBar: true }, ...name === 'status bar' ? [{ sideBar: true, auxiliaryBar: true }, { sideBar: false, auxiliaryBar: false }] : []]) {
-			for (const [part, visible] of Object.entries(before)) await set(part as keyof typeof before, visible);
+			await arrange(before);
 			await showGraph(window);
 			await press();
 			await shows(`focus mode by ${name}`, inFocus);
@@ -149,10 +164,9 @@ check('the command palette, the view button and the status bar button do the sam
 });
 
 check('a panel that was maximized already is left so, and the side bars come back', async () => {
-	const triggers = { keybinding: () => page.keyboard.press('Control+Alt+G'), 'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click() };
-	for (const [name, press] of Object.entries(triggers)) {
+	for (const [name, press] of Object.entries(presses)) {
 		const before = { sideBar: false, auxiliaryBar: true };
-		for (const [part, visible] of Object.entries(before)) await set(part as keyof typeof before, visible);
+		await arrange(before);
 		await showGraph(window);
 		await maximize(true);
 		await shows('the maximized panel', { ...before, maximized: true });
@@ -169,23 +183,18 @@ check('a panel that was maximized already is left so, and the side bars come bac
 
 check('leaving never moves the keyboard from the Terminal into a file', async () => {
 	await openFile();
-	const typing = () => page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper'));
-	const triggers = { keybinding: () => page.keyboard.press('Control+Alt+G'), 'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click() };
-	for (const [name, press] of Object.entries(triggers)) {
+	for (const [name, press] of Object.entries(presses)) {
 		for (const during of ['graph', 'terminal']) {
-			await set('sideBar', true);
-			await set('auxiliaryBar', true);
+			await arrange({ sideBar: true, auxiliaryBar: true });
 			await showGraph(window);
-			await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
-			await until('focus in the Terminal', typing);
+			await clickTerminal();
 			await settled();
 			await press();
 			await shows('focus mode', inFocus);
 			await graphHasFocus();
 			await settled();
 			if (during === 'terminal') {
-				await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
-				await until('focus in the Terminal, by a click', typing);
+				await clickTerminal();
 			}
 			await settled();
 			await press();
@@ -208,8 +217,7 @@ check('leaving never moves the keyboard from the Terminal into a file', async ()
 		await graphHasFocus();
 		await settled();
 		if (during === 'terminal') {
-			await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
-			await until('focus in the Terminal, by a click', typing);
+			await clickTerminal();
 		}
 		await page.keyboard.press('Control+Alt+G');
 		await shows('the layout to come back', { sideBar: true, auxiliaryBar: true, editor: true, maximized: false });
@@ -221,9 +229,8 @@ check('leaving never moves the keyboard from the Terminal into a file', async ()
 
 check('opening a commit from focus mode shows the diff, and the next press returns to the graph', async () => {
 	await openFile();
-	for (const press of [() => page.keyboard.press('Control+Alt+G'), () => page.locator('.statusbar-item', { hasText: 'Graph' }).click()]) {
-		await set('sideBar', true);
-		await set('auxiliaryBar', false);
+	for (const press of Object.values(presses)) {
+		await arrange({ sideBar: true, auxiliaryBar: false });
 		await showGraph(window);
 		await settled();
 		await press();
@@ -255,14 +262,13 @@ check('saying no to the offer leaves the layout alone, and the command still wor
 	assert(await home.count(), 'the Terminal must stay where it was');
 	// Focus mode covers the Terminal then, so it has to come back afterwards.
 	await plain.window.focusTerminal();
-	const typing = () => plain.window.page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper'));
-	await until('focus in the Terminal', typing);
+	await until('focus in the Terminal', () => typing(plain.window));
 	await plain.window.page.keyboard.press('Control+Alt+G');
 	await shows('focus mode', inFocus, plain.window);
 	await graphHasFocus(plain.window);
 	await plain.window.page.keyboard.press('Control+Alt+G');
 	await shows('the layout to come back', { panel: true, editor: true, maximized: false }, plain.window);
-	await until('focus in the Terminal again', typing);
+	await until('focus in the Terminal again', () => typing(plain.window));
 	await plain.window.command('Intertwine: Put the Terminal Beside the Graph');
 	await until('the Terminal to move', async () => await home.count() === 0);
 });

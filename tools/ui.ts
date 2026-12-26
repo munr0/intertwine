@@ -44,6 +44,10 @@ export function subjects(graph: Frame): Promise<string[]> {
 	return graph.locator('.row:not(.leaving) .subject').allInnerTexts();
 }
 
+export function showsSubject(graph: Frame, subject: string, timeout?: number): Promise<boolean> {
+	return until(`"${subject}" in the graph`, async () => (await subjects(graph)).includes(subject), timeout);
+}
+
 /** Runs the checks, saves a screenshot of every window when one fails, and closes them all at the end. */
 export async function runUi(cleanup?: () => void): Promise<never> {
 	return run(

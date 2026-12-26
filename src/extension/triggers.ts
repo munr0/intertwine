@@ -14,7 +14,7 @@ export class Triggers implements vscode.Disposable {
 	private readonly ran: (command: string) => void;
 	private readonly subscriptions: vscode.Disposable[];
 	private watchers: vscode.Disposable[] = [];
-	private readonly running = new Set<vscode.TerminalShellExecution>();
+	private readonly running = new Map<vscode.Terminal, vscode.TerminalShellExecution>();
 	private timer?: NodeJS.Timeout;
 	private dirs?: GitDirs;
 	/** When the oldest change that is still waiting came in. */
@@ -25,16 +25,17 @@ export class Triggers implements vscode.Disposable {
 		this.refresh = refresh;
 		this.ran = ran;
 		this.subscriptions = [
-			vscode.window.onDidStartTerminalShellExecution(({ execution }) => {
-				if (isGit(execution.commandLine.value)) this.running.add(execution);
+			vscode.window.onDidStartTerminalShellExecution(({ terminal, execution }) => {
+				if (isGit(execution.commandLine.value)) this.running.set(terminal, execution);
 			}),
-			vscode.window.onDidEndTerminalShellExecution(({ execution, exitCode }) => {
-				this.running.delete(execution);
+			vscode.window.onDidEndTerminalShellExecution(({ terminal, execution, exitCode }) => {
+				// This can come after the next command has started.
+				if (this.running.get(terminal) === execution) this.running.delete(terminal);
 				if (!isGit(execution.commandLine.value)) return;
 				this.now(true);
 				if (!exitCode) this.ran(execution.commandLine.value);
 			}),
-			vscode.window.onDidCloseTerminal(() => this.running.clear()),
+			vscode.window.onDidCloseTerminal(terminal => this.running.delete(terminal)),
 		];
 	}
 

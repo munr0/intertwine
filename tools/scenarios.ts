@@ -18,9 +18,9 @@ type Build = (root: string) => Omit<Scenario, 'root'>;
 
 const people = ['Ada Park', 'Sam Ortiz', 'Priya Nair', 'Lee Wong'];
 
-function finish(builder: RepoBuilder, root: string, name = 'project'): Omit<Scenario, 'root'> {
-	const dir = join(root, name);
-	const remote = join(root, `${name}-remote.git`);
+function finish(builder: RepoBuilder, root: string): Omit<Scenario, 'root'> {
+	const dir = join(root, 'project');
+	const remote = join(root, 'project-remote.git');
 	return { dir, remote, commits: builder.build(dir, { remote }) };
 }
 
@@ -30,8 +30,8 @@ const trunkMessages = [
 	'Retry failed jobs', 'Drop old migration', 'Tidy error pages',
 ];
 
-function trunk(count: number, builder = new RepoBuilder()): RepoBuilder {
-	return builder.chain('T', count, undefined, i => ({
+function trunk(count: number): RepoBuilder {
+	return new RepoBuilder().chain('T', count, undefined, i => ({
 		message: trunkMessages[(i - 1) % trunkMessages.length], author: people[i % people.length],
 	}));
 }
@@ -51,8 +51,7 @@ function team(): RepoBuilder {
 		.branch('login', 'F4').branch('origin/login', 'F2')
 		.branch('origin/sam/login-tests', 'S2').branch('login-wide', 'P1')
 		.branch('origin/lee/docs', 'U3');
-	builder.head = 'login';
-	return builder;
+	return builder.on('login');
 }
 
 export const scenarios = {
@@ -63,16 +62,14 @@ export const scenarios = {
 		const builder = trunk(8)
 			.chain('F', 3, 'T5', i => ({ message: ['Add search box', 'Rank results', 'Highlight matches'][i - 1] }))
 			.branch('origin/main', 'T8').branch('main', 'T8').branch('search', 'F3').branch('origin/search', 'F1');
-		builder.head = 'search';
-		return finish(builder, root);
+		return finish(builder.on('search'), root);
 	},
 
 	/** One commit, on a trunk that has moved on by 300. */
 	behind: root => {
 		const builder = trunk(330).commit('F1', { parents: ['T30'], message: 'Fix the login redirect' })
 			.branch('origin/main', 'T330').branch('main', 'T30').branch('fix/redirect', 'F1');
-		builder.head = 'fix/redirect';
-		return finish(builder, root);
+		return finish(builder.on('fix/redirect'), root);
 	},
 
 	/** Trunk merged into your branch, twice, and a side branch merged in. Trunk has newer commits than the ones merged. */
@@ -86,8 +83,7 @@ export const scenarios = {
 			.commit('M3', { parents: ['M2', 'T12'], message: "Merge branch 'main' into export" })
 			.commit('F4', { parents: ['M3'], message: 'Test the exporter' })
 			.branch('origin/main', 'T16').branch('main', 'T12').branch('export', 'F4').branch('origin/export', 'M2');
-		builder.head = 'export';
-		return finish(builder, root);
+		return finish(builder.on('export'), root);
 	},
 
 	/** You rebased onto Priya's unmerged work. You see what you share, plus what she has added since. */
@@ -97,8 +93,7 @@ export const scenarios = {
 			.chain('Q', 2, 'P3', i => ({ message: ['Retry with backoff', 'Name the workers'][i - 1], author: 'Priya Nair' }))
 			.chain('F', 2, 'P3', i => ({ message: ['Show queue length', 'Pause the queue'][i - 1] }))
 			.branch('origin/main', 'T14').branch('origin/priya/queue', 'Q2').branch('queue-ui', 'F2');
-		builder.head = 'queue-ui';
-		return finish(builder, root);
+		return finish(builder.on('queue-ui'), root);
 	},
 
 	/** Many people on top of your work, some with very long branch names. */
@@ -109,8 +104,7 @@ export const scenarios = {
 				.branch(`origin/${people[i % 4].split(' ')[0].toLowerCase()}/billing-api-follow-up-number-${i}-with-a-long-name`, `R${i}-${1 + i % 3}`);
 		}
 		builder.branch('origin/main', 'T12').branch('move-billing-to-the-new-api-and-remove-the-old-one', 'F6').branch('origin/move-billing-to-the-new-api-and-remove-the-old-one', 'F3');
-		builder.head = 'move-billing-to-the-new-api-and-remove-the-old-one';
-		return finish(builder, root);
+		return finish(builder.on('move-billing-to-the-new-api-and-remove-the-old-one'), root);
 	},
 
 	/** Trunk full of merged pull requests, which should fold away. */
@@ -124,8 +118,7 @@ export const scenarios = {
 		}
 		builder.chain('F', 2, 'M10', i => ({ message: ['Add dark mode', 'Fix contrast'][i - 1] }))
 			.branch('origin/main', 'M14').branch('dark-mode', 'F2').branch('origin/dark-mode', 'F1');
-		builder.head = 'dark-mode';
-		return finish(builder, root);
+		return finish(builder.on('dark-mode'), root);
 	},
 
 	/** Your branch was merged into trunk, and you went on with it. */
@@ -136,15 +129,13 @@ export const scenarios = {
 			.commit('T9', { parents: ['M1'], message: 'Release notes' })
 			.chain('G', 2, 'F5', i => ({ message: `Export contacts, part ${i}` }))
 			.branch('origin/main', 'T9').branch('contacts', 'G2').branch('origin/contacts', 'G1');
-		builder.head = 'contacts';
-		return finish(builder, root);
+		return finish(builder.on('contacts'), root);
 	},
 
 	/** Nothing of your own yet: trunk and the tip only. */
 	fresh: root => {
 		const builder = trunk(20).branch('origin/main', 'T20').branch('main', 'T20').branch('ideas', 'T14').branch('origin/lee/docs', 'T9');
-		builder.head = 'ideas';
-		return finish(builder, root);
+		return finish(builder.on('ideas'), root);
 	},
 
 	detached: root => {
@@ -160,8 +151,7 @@ export const scenarios = {
 			.commit('B1', { parents: ['T4'], message: 'Green buttons', files: { 'style.txt': 'green\n', 'notes.txt': 'green\n' } })
 			.commit('C1', { parents: ['A1'], message: 'Round corners' })
 			.branch('origin/main', 'T4').branch('main', 'T4').branch('blue', 'A1').branch('green', 'B1').branch('corners', 'C1');
-		builder.head = 'blue';
-		return finish(builder, root);
+		return finish(builder.on('blue'), root);
 	},
 
 	/** No remote, no main, and commits with awkward text. */
@@ -172,7 +162,7 @@ export const scenarios = {
 			.commit('A3', { parents: ['A2'], message: '<b>Not bold</b> & "quoted"', author: 'Zoë Åström 🌿' })
 			.commit('A4', { parents: ['A3'], message: `A subject that goes on and on, ${'well past the edge of any window, '.repeat(6)}and then stops` })
 			.branch('trial', 'A4');
-		builder.head = 'trial';
+		builder.on('trial');
 		const dir = join(root, 'project');
 		return { dir, commits: builder.build(dir) };
 	},

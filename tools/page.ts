@@ -5,8 +5,6 @@ import './browsers.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
-import { Git } from '../src/core/git.ts';
-import { findDirs, readGraph, type GraphOptions } from '../src/core/graph.ts';
 import { pageHtml } from '../src/extension/html.ts';
 import type { FromWebview, Graph, ToWebview } from '../src/protocol.ts';
 import type { Picture } from './rules.ts';
@@ -98,14 +96,14 @@ export class GraphPage {
 				const [, x, y, scale] = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(group.getAttribute('transform')!)!.map(Number);
 				const face = group.querySelector<SVGPathElement>('.face')!;
 				const gap = Number(face.getAttribute('stroke-dasharray')?.split(' ')[1] ?? 0);
-				return [group.dataset.id!, { x, y, scale, gap, fill: number(face.getAttribute('fill-opacity'), 1), opacity: number(face.style.opacity, 1) }] as const;
+				return [group.dataset.id!, { x, y, scale, gap, fill: number(face.getAttribute('fill-opacity'), 1), opacity: Number(getComputedStyle(face).opacity) }] as const;
 			});
 			const rows = [...document.querySelectorAll<HTMLElement>('.row')].map(row =>
 				[row.dataset.id!, { y: Number(/translateY\((\S+)px\)/.exec(row.style.transform)![1]) + 12, opacity: number(row.style.opacity, 1) }] as const);
 			const lines = [...document.querySelectorAll<SVGPathElement>('#edges > path')].map(path => {
 				const numbers = path.getAttribute('d')!.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
 				return {
-					from: path.dataset.from!, to: path.dataset.to!, opacity: number(path.style.opacity, 1), gap: Number(path.getAttribute('stroke-dasharray')?.split(' ')[1] ?? 0),
+					from: path.dataset.from!, to: path.dataset.to!, opacity: Number(getComputedStyle(path).opacity), gap: Number(path.getAttribute('stroke-dasharray')?.split(' ')[1] ?? 0),
 					start: { x: numbers[0], y: numbers[1] }, end: { x: numbers.at(-2)!, y: numbers.at(-1)! },
 				};
 			});
@@ -130,19 +128,11 @@ export class GraphPage {
 				});
 				return { from: path.dataset.from!, to: path.dataset.to!, points };
 			});
-			const lanes = [...new Set(dots.map(dot => Math.round(dot.x * 100) / 100))].sort((a, b) => a - b);
-			const steps = lanes.slice(1).map((x, i) => x - lanes[i]);
-			return { dots, lines, laneWidth: steps.length ? Math.min(...steps) : 16, left: 14, radius: 4.5 };
+			return { dots, lines, laneWidth: 16, left: 14, radius: 4.5 };
 		});
 	}
 
 	async close(): Promise<void> {
 		await this.page.close();
 	}
-}
-
-export async function graphOf(dir: string, options?: GraphOptions): Promise<Graph | undefined> {
-	const git = new Git(dir);
-	const dirs = await findDirs(git);
-	return dirs && readGraph(git, dirs, options);
 }

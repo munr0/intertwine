@@ -14,6 +14,7 @@ One line each: what was chosen, and why.
 
 ## Tools
 
+- Only one window can be in front, and in the others a new webview never hears that it has the focus. The harness turns on focus emulation for the graph's page too, so `verify` also passes while someone is using the computer.
 - `drive` keeps one window open between commands, so a person or an agent can use it step by step.
 - Launches also pass `--shared-data-dir`, which the VS Code skill showed is needed for full isolation from the user's own VS Code.
 - `verify` runs its parts in separate processes, side by side, to keep the whole run short. Windows are limited to 4 at once, so motion timing isn't starved.
@@ -64,6 +65,7 @@ One line each: what was chosen, and why.
 ## Focus mode
 
 - What is open is passed in by `when` clauses, as SPEC suggests, for menus too: a menu can't pass arguments, so the palette and the view button use hidden variants of the command, all called **Toggle Focus Mode**. The status bar button can't use either, so it measures: closing a side bar makes the graph wider, and maximizing makes it taller.
+- After opening, it asks for the focus until the graph says it has it. One late retry was not always enough while the page was still loading.
 - The panel is also closed again on leaving, if it was closed before, since "reverses each step" should mean that.
 - Opening a commit from focus mode shrinks the panel, because VS Code always shows an opened editor. The next press goes back to the full graph instead of leaving, and leaving still restores the original side bars.
 - The status bar button works out whether it is still in focus mode from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
@@ -74,6 +76,8 @@ One line each: what was chosen, and why.
 
 - While a rebase, or anything else that moves commits one at a time, runs in the terminal, refreshes from file watchers wait for it, for up to 10 seconds. Otherwise each step would show, and what became of each commit would be lost. At first they waited for any `git` command, but then a late end-of-command event from the shell held up the backup too, and one merge took over a second.
 - Watcher events are gathered until files have been quiet for 250 ms. The end of a `git` command in the terminal refreshes at once. Measured from Git finishing to the graph showing it: about 0.4 s.
+- A read stops after asking for HEAD, the refs and what is in progress if all of that is as it was: commits never change, so neither would the graph. VS Code's Git extension reports a change after every `git status`, so most refreshes are of this kind.
+- What is on screen, the repo it came from and the repo offered beside it are replaced together, once a read is complete.
 - When the active terminal isn't in any open repo, the graph stays on the repo it was showing, rather than jumping to the first.
 - With more than one repo open, its name is shown beside the dropdown. Otherwise nothing would say which one the graph has followed the terminal to.
 - Checks that measure time in a real window (`timed-*`) run after all the others, two at a time.
@@ -105,7 +109,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 38 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 39 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package

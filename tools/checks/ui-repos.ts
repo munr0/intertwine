@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, equal } from '../check.ts';
 import { git, RepoBuilder } from '../repo.ts';
-import { openUi, runUi, subjects, type Ui } from '../ui.ts';
+import { openUi, runUi, showsSubject, subjects, type Ui } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const small = (name: string) => {
@@ -60,7 +60,7 @@ check('with several repos open, it follows the active terminal, else the first',
 	await window.type(`cd "${join(root, 'server', 'app')}"`);
 	await shows('server');
 	await window.type('git commit --allow-empty -m "Second in server"');
-	await until('the commit', async () => (await subjects(graph)).includes('Second in server'));
+	await showsSubject(graph, 'Second in server');
 });
 
 check('a terminal in a worktree that is not open says so, and one click shows it', async () => {
@@ -75,7 +75,7 @@ check('a terminal in a worktree that is not open says so, and one click shows it
 	await opens(moving, 'wt2');
 	equal([await graph.locator('#repo').innerText(), await elsewhere.isVisible()], ['wt2', false], 'the name, and no more offer');
 	await window.type('git commit --allow-empty -m "In wt2"');
-	await until('the commit', async () => (await subjects(graph)).includes('In wt2'));
+	await showsSubject(graph, 'In wt2');
 	await window.type(`cd "${join(root, 'project')}"`);
 	await until('the first folder again', async () => await graph.locator('#repo').innerText() === 'project');
 });
@@ -95,7 +95,7 @@ check('no repo gives a short message, and a new repo is picked up', async () => 
 	await window.type('git init -q');
 	await until('the message for a new repo', async () => (await message.innerText()).startsWith('No commits yet'));
 	await window.type('git commit -q --allow-empty -m "The very first"');
-	await until('the first commit', async () => (await subjects(graph)).includes('The very first'));
+	await showsSubject(graph, 'The very first');
 	equal(await graph.locator('#repo').isVisible(), false, 'no repo name when there is only one');
 	await window.type('git switch -q --orphan fresh');
 	await until('the message for a branch with no commits', async () => (await message.innerText()).startsWith('No commits on fresh yet.'));
@@ -108,10 +108,10 @@ check('a linked worktree works, and shows changes made in the main one', async (
 	const select = graph.locator('#branch');
 	equal(await select.inputValue(), 'login-wide', 'branch');
 	git(join(root, 'linked'), 'commit', '-q', '--allow-empty', '-m', 'In the worktree');
-	await until('a commit in the worktree', async () => (await subjects(graph)).includes('In the worktree'));
+	await showsSubject(graph, 'In the worktree');
 	git(join(root, 'project'), 'switch', '-q', '-c', 'side', 'login-wide');
 	git(join(root, 'project'), 'commit', '-q', '--allow-empty', '-m', 'In the main folder');
-	await until('a commit in the main folder', async () => (await subjects(graph)).includes('In the main folder'));
+	await showsSubject(graph, 'In the main folder');
 	await until('side to be greyed out', async () => (await select.locator('option:disabled').allInnerTexts()).some(text => text.startsWith('side ')));
 });
 

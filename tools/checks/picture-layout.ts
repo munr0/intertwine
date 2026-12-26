@@ -88,7 +88,7 @@ function change(history: History, seed: number): { next: History; changed: strin
 	return { next: { ...history, refs, commits: [...history.commits, commit] }, changed: ref };
 }
 
-/** Commits by the line they are on, with the line's ends. */
+/** The lane of each row. */
 const lanesOf = (result: Layout) => new Map(result.rows.map(row => [row.id, row.lane]));
 
 check('a change to one branch leaves the others in their lanes', () => {

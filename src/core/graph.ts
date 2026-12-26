@@ -15,8 +15,12 @@ export interface GraphOptions {
 	trunkContext?: number;
 	/** The most commits to load from trunk, and from everything else. */
 	limit?: number;
+	/** Remembers the last graph of this repo, so that an unchanged one isn't read again. */
+	cache?: GraphCache;
 	signal?: AbortSignal;
 }
+
+export interface GraphCache { key?: string; graph?: Graph }
 
 /** Where Git keeps this repo's files. In a linked worktree, `dir` and `common` differ. */
 export interface GitDirs { root: string; dir: string; common: string }
@@ -30,24 +34,28 @@ export async function findDirs(git: Git): Promise<GitDirs | undefined> {
 	return { root, dir, common: resolve(git.cwd, common) };
 }
 
-/** `undefined` when there are no commits yet. */
+/** `undefined` when there are no commits yet. With a `cache`, the same object as last time when nothing has changed. */
 export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions = {}): Promise<Graph | undefined> {
-	const { limit = 500, signal } = options;
+	const { limit = 500, cache, signal } = options;
 	// VS Code only warns about a setting that is out of range.
 	const trunkContext = Math.max(0, Math.floor(options.trunkContext ?? 10));
-	const run = (args: string[], revs?: string[]) =>
-		git.lines(args, { signal, input: revs?.map(rev => `${rev}\n`).join('') });
+	const run = (args: string[], input?: string[]) => git.lines(args, { signal, input });
 
-	const [position, refs] = await Promise.all([
+	const [position, refLines] = await Promise.all([
 		// The hash, then the branch, or just `HEAD` when it is detached. Fails when there are no commits.
 		git.maybe(['rev-parse', 'HEAD^{commit}', '--symbolic-full-name', 'HEAD'], { signal }),
-		readRefs(git, signal),
+		listRefs(git, signal),
 	]);
 	if (!position) return undefined;
+	const { operation, rebasing } = readOperation(dirs.dir);
+	const shallow = readShallow(dirs.common);
+	// Commits never change, so the same refs and settings always give the same graph.
+	const key = JSON.stringify([position, refLines, operation, rebasing, shallow, options.trunk, trunkContext, limit]);
+	if (cache?.graph && cache.key === key) return cache.graph;
 
+	const refs = parseRefs(refLines);
 	const [head, headRef] = position.split('\n');
 	const branchName = headRef.startsWith('refs/heads/') ? headRef.slice('refs/heads/'.length) : undefined;
-	const { operation, rebasing } = readOperation(dirs.dir);
 	const trunk = findTrunk(refs, options.trunk);
 
 	// While rebasing, HEAD is somewhere on the way, and the branch itself still holds the commits that are yours.
@@ -78,6 +86,9 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	if (cutOff) commits.length = limit;
 
 	const gaps: Commit[] = [];
+	/** Where the branch commits that were cut off lead to, and how many there are in all. */
+	let joins: string[] = [];
+	let total: number | undefined;
 	if (trunk) {
 		const loaded = new Set(commits.map(commit => commit.hash));
 		// Where the shown branches leave trunk, or merged it.
@@ -86,30 +97,27 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 			// Some of those are only branch commits that the limit left out. The real ones are further down.
 			const lines = await run(['rev-list', '--boundary', '--stdin'], [...tips, ...notTrunk]);
 			touched = lines.filter(line => line.startsWith('-')).map(line => line.slice(1));
+			total = lines.length - touched.length;
 		}
 		if (!own.some(line => line.startsWith(head))) touched.push(head);
 		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
 		commits.push(...line.commits);
 		gaps.push(...line.gaps);
-		if (cutOff) {
-			const present = new Set(line.commits.map(commit => commit.hash));
-			gaps.push(gap('gap:branches', [...new Set(touched)].filter(hash => present.has(hash)), false));
-		}
-	} else if (cutOff) {
-		gaps.push(gap('gap:branches', [], false));
+		const present = new Set(line.commits.map(commit => commit.hash));
+		joins = [...new Set(touched)].filter(hash => present.has(hash));
 	}
 	if (cutOff) {
-		const total = Number(await git.text(['rev-list', '--count', ...tips, ...notTrunk], { signal }));
-		gaps.at(-1)!.gap = { count: total - limit };
+		total ??= Number(await git.text(['rev-list', '--count', ...tips], { signal }));
+		gaps.push(gap('gap:branches', joins, false, total - limit));
 	}
 
 	const [local, remote] = [new Set(localOnly), new Set(remoteOnly)];
 	const syncOf = (hash: string): Sync => !hasRemotes || local.has(hash) ? 'local' : remote.has(hash) ? 'remote' : 'both';
 
 	const all = [...commits, ...gaps];
-	connect(all, gaps, readShallow(dirs.common));
+	connect(all, gaps, new Set(shallow));
 	for (const commit of all) commit.sync = syncOf(commit.hash.replace(/^gap:/, ''));
-	return {
+	const graph: Graph = {
 		root: dirs.root,
 		head: { hash: head, branch: branchName },
 		trunk: trunk && { name: trunk.name, hash: trunk.hash, remote: trunk.remote },
@@ -123,11 +131,16 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		operation,
 		rebasing,
 	};
+	if (cache && !signal?.aborted) Object.assign(cache, { key, graph });
+	return graph;
 }
 
-async function readRefs(git: Git, signal?: AbortSignal): Promise<Ref[]> {
+function listRefs(git: Git, signal?: AbortSignal): Promise<string[]> {
 	const format = ['refname', 'objectname', 'objecttype', 'symref', 'committerdate:unix', 'worktreepath'].map(field => `%(${field})`).join('%00');
-	const lines = await git.lines(['for-each-ref', `--format=${format}`, 'refs/heads', 'refs/remotes'], { signal });
+	return git.lines(['for-each-ref', `--format=${format}`, 'refs/heads', 'refs/remotes'], { signal });
+}
+
+function parseRefs(lines: string[]): Ref[] {
 	return lines.flatMap(line => {
 		const [full, hash, type, symref, date, worktree] = line.split('\0');
 		if (type !== 'commit') return [];
@@ -170,7 +183,7 @@ const fields = ['%H', '%P', '%an', '%ae', '%at', '%s', '%B'];
 async function readCommits(git: Git, args: string[], revs: string[], signal?: AbortSignal, trunk = false): Promise<Commit[]> {
 	const output = await git.raw(
 		['log', '--topo-order', '-z', '--no-show-signature', '--no-color', `--format=${fields.join('%x00')}`, ...args, '--stdin'],
-		{ signal, input: revs.map(rev => `${rev}\n`).join('') },
+		{ signal, input: revs },
 	);
 	const values = output.toString().split('\0');
 	const commits: Commit[] = [];
@@ -195,7 +208,7 @@ function gap(hash: string, parents: string[], trunk: boolean, count?: number): C
  */
 async function readTrunk(git: Git, tip: string, touched: string[], context: number, limit: number, signal?: AbortSignal):
 	Promise<{ commits: Commit[]; gaps: Commit[] }> {
-	const input = [tip, ...touched].map(hash => `${hash}\n`).join('');
+	const input = [tip, ...touched];
 	let next = new Map<string, string | undefined>();
 	let spine: string[] = [];
 	let depth = 0;
@@ -228,6 +241,8 @@ async function readTrunk(git: Git, tip: string, touched: string[], context: numb
 	// With too many to load, keep the newest and whatever the shown branches touch. The rest become gaps.
 	const wanted = new Set([...spine.slice(0, limit), ...touched, ...side.slice(0, limit), ...spine.slice(depth)]);
 	const commits = await readCommits(git, ['--no-walk=unsorted'], [...wanted], signal, true);
+	const below = new Set(spine.slice(depth));
+	for (const commit of commits) if (below.has(commit.hash)) commit.context = true;
 	const gaps: Commit[] = [];
 	for (let i = 0; i < spine.length; i++) {
 		if (wanted.has(spine[i])) continue;
@@ -261,9 +276,9 @@ function connect(commits: Commit[], gaps: Commit[], shallow: Set<string>): void 
 }
 
 /** Commits whose parents a shallow clone left out. */
-function readShallow(common: string): Set<string> {
+function readShallow(common: string): string[] {
 	const file = join(common, 'shallow');
-	return new Set(existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []);
+	return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [];
 }
 
 /**

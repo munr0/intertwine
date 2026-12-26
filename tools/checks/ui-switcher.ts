@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { git } from '../repo.ts';
 import { openUi, runUi } from '../ui.ts';
@@ -76,7 +77,7 @@ check('changing your mind while a switch is still running ends on the last pick'
 		};
 		await until(`everything to settle on ${picks.at(-1)}`, async () => {
 			if (!await right()) return false;
-			await new Promise(resolve => setTimeout(resolve, 2000));
+			await sleep(2000);
 			return right();
 		}, 25_000);
 	}

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import type { FromWebview } from '../protocol.ts';
 import { GraphView } from './view.ts';
@@ -92,7 +93,11 @@ export class FocusMode implements vscode.Disposable {
 
 	/** For the status bar button, which knows nothing of what is around it. Opening an editor shrinks the panel again. */
 	private seemsMaximized(): boolean {
-		return !!this.closed && this.view.visible && this.size.share > this.closed.tallest * 0.85;
+		return !!this.closed && this.view.visible && this.isTall(this.closed.tallest);
+	}
+
+	private isTall(tallest: number): boolean {
+		return this.size.share > tallest * 0.85;
 	}
 
 	private async enter(around: Around, maximized: boolean): Promise<void> {
@@ -100,6 +105,7 @@ export class FocusMode implements vscode.Disposable {
 		// Coming back after opening a commit: still bring back what was closed the first time.
 		const { closed } = this;
 		const { visible } = this.view;
+		if (!visible) this.focused = false;
 		if (around.sideBar === undefined || around.auxiliaryBar === undefined) {
 			// The graph has to be there to be measured.
 			if (!visible) this.size.width = 0;
@@ -111,21 +117,22 @@ export class FocusMode implements vscode.Disposable {
 		await run(`${GraphView.id}.focus`);
 		// Stored before the panel grows, in case the window closes or reloads right after.
 		await this.remember({
+			// VS Code doesn't say which tab of the panel was open, but it is nearly always the Terminal.
+			...closed ?? { panel: !panel, maximized, terminal: panel && !visible && !!vscode.window.activeTerminal, typing: around.typing },
 			sideBar: sideBar || !!closed?.sideBar,
 			auxiliaryBar: auxiliaryBar || !!closed?.auxiliaryBar,
-			panel: closed ? closed.panel : !panel,
-			maximized: closed ? closed.maximized : maximized,
-			// VS Code doesn't say which tab of the panel was open, but it is nearly always this one.
-			terminal: closed ? closed.terminal : panel && !visible && !!vscode.window.activeTerminal,
-			typing: closed ? closed.typing : around.typing,
 			tallest: 0,
 		});
 		if (!maximized && !await this.maximize(around.maximized !== undefined) && !closed) this.closed!.maximized = true;
 		await this.remember({ ...this.closed!, tallest: this.size.share });
 		if (panel && visible) return;
-		// In older versions, the Terminal takes the focus a moment later if it comes into view with the panel, or has just left it.
-		await new Promise(resolve => setTimeout(resolve, 250));
-		await run(`${GraphView.id}.focus`);
+		// The page is new, and can miss the focus while it loads. In older versions, the Terminal can also take it a
+		// moment later, if it comes into view with the panel or has just left it.
+		for (let i = 0; i < 6; i++) {
+			await sleep(250);
+			if (this.focused) return;
+			await run(`${GraphView.id}.focus`);
+		}
 	}
 
 	/** `now` says whether the keyboard is in the Terminal, if that is known. */
@@ -171,12 +178,11 @@ export class FocusMode implements vscode.Disposable {
 
 	/** In older versions, just opening the command palette can do this already, and then the toggle does the opposite. */
 	private async unmaximize(tallest: number): Promise<void> {
-		const tall = () => this.size.share > tallest * 0.85;
 		await run('workbench.action.toggleMaximizedPanel');
-		await until(() => !tall(), 500);
+		await until(() => !this.isTall(tallest), 500);
 		// That may have been from before the toggle, with another change still on its way.
 		await this.settled();
-		if (tall()) await run('workbench.action.toggleMaximizedPanel');
+		if (this.isTall(tallest)) await run('workbench.action.toggleMaximizedPanel');
 	}
 
 	private settled(): Promise<boolean> {
@@ -223,7 +229,7 @@ export class FocusMode implements vscode.Disposable {
 
 /** Waits for something the graph will report, and says whether it did in time. */
 async function until(done: () => boolean, longest: number): Promise<boolean> {
-	for (const start = Date.now(); !done(); await new Promise(resolve => setTimeout(resolve, 15))) if (Date.now() - start > longest) return false;
+	for (const start = Date.now(); !done(); await sleep(15)) if (Date.now() - start > longest) return false;
 	return true;
 }
 

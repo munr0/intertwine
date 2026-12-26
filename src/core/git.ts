@@ -21,20 +21,12 @@ const environment = {
 	LC_ALL: 'C',
 };
 
-export class GitError extends Error {
-	readonly stderr: string;
-	readonly code: number | null;
-
-	constructor(args: string[], code: number | null, stderr: string) {
-		super(stderr.trim() || `git ${args[0]} exited with ${code}`);
-		this.stderr = stderr;
-		this.code = code;
-	}
-}
+/** Git ran, and said no. */
+export class GitError extends Error {}
 
 export interface GitOptions {
-	/** Sent to stdin. Only for commands that read it: closing an unread stdin can race Git's exit. */
-	input?: string | Buffer;
+	/** Sent to stdin, an array as one item per line. Only for commands that read it: closing an unread stdin can race Git's exit. */
+	input?: string[] | Buffer;
 	signal?: AbortSignal;
 	env?: NodeJS.ProcessEnv;
 }
@@ -65,12 +57,12 @@ export class Git {
 			child.on('error', reject);
 			child.on('close', code => {
 				if (code === 0) resolve(Buffer.concat(out));
-				else reject(new GitError(args, code, Buffer.concat(err).toString()));
+				else reject(new GitError(Buffer.concat(err).toString().trim() || `git ${args[0]} exited with ${code}`));
 			});
 			if (input !== undefined) {
 				// Git may exit before it has read everything. The exit code tells the story.
 				child.stdin!.on('error', () => undefined);
-				child.stdin!.end(input);
+				child.stdin!.end(Array.isArray(input) ? input.map(item => `${item}\n`).join('') : input);
 			}
 		});
 	}

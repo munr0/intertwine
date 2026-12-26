@@ -6,7 +6,7 @@ import { cpSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, equal } from '../check.ts';
 import { removeTemp, tempDir } from '../repo.ts';
-import { openUi, runUi, subjects, type Ui } from '../ui.ts';
+import { openUi, runUi, showsSubject, subjects, type Ui } from '../ui.ts';
 import { executable, project, until } from '../vscode.ts';
 
 const copy = tempDir('package');
@@ -46,7 +46,7 @@ check('it installs in a clean profile, and the graph works', async () => {
 	const { graph, window } = ui;
 	assert((await subjects(graph)).includes('Highlight matches'), 'the graph is not there');
 	await window.type('git commit --allow-empty -m "From the package"');
-	await until('the new commit', async () => (await subjects(graph)).includes('From the package'));
+	await showsSubject(graph, 'From the package');
 	await window.type('git rebase origin/main');
 	await until('the rebase', async () => (await subjects(graph)).indexOf('Add rate limiter') === 4);
 	await window.command('Intertwine: Toggle Focus Mode');

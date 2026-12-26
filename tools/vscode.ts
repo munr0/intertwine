@@ -21,12 +21,8 @@ export interface LaunchOptions {
 	/** Folder, or .code-workspace file, to open. */
 	open: string;
 	settings?: Record<string, unknown>;
-	/** VS Code version. Defaults to the pinned one. */
-	version?: string;
-	/** Load the extension from here. Defaults to this project. `null` loads none, to test an installed .vsix. */
-	extension?: string | null;
-	/** Extra environment for VS Code and everything it starts. */
-	env?: NodeJS.ProcessEnv;
+	/** `null` doesn't load this project's extension, to test an installed .vsix. */
+	extension?: null;
 	size?: { width: number; height: number };
 	/** Reuse a profile folder made earlier. */
 	profile?: string;
@@ -90,12 +86,13 @@ export async function until<T>(what: string, check: () => Promise<T> | T, timeou
 }
 
 /** The path of VS Code's own program, downloaded the first time. */
-export async function executable(version = process.env.VSCODE_VERSION ?? PINNED): Promise<string> {
+export async function executable(): Promise<string> {
+	const version = process.env.VSCODE_VERSION ?? PINNED;
 	return downloadAndUnzipVSCode({ version, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
 }
 
 export async function start(options: LaunchOptions): Promise<Session> {
-	const program = await executable(options.version);
+	const program = await executable();
 	const profile = options.profile ?? tempDir('profile');
 	writeSettings(profile, options.settings);
 
@@ -112,12 +109,12 @@ export async function start(options: LaunchOptions): Promise<Session> {
 		'--disable-backgrounding-occluded-windows',
 		'--disable-renderer-backgrounding',
 		'--password-store=basic',
-		...options.extension === null ? [] : [`--extensionDevelopmentPath=${options.extension ?? project}`],
+		...options.extension === null ? [] : [`--extensionDevelopmentPath=${project}`],
 		...process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [],
 		options.open,
 	];
 	// Set when this runs inside a VS Code terminal, where it would make Code.exe start as plain Node or join that window.
-	const env = Object.fromEntries(Object.entries({ ...gitEnv(), HISTFILE: '/dev/null', ...options.env })
+	const env = Object.fromEntries(Object.entries({ ...gitEnv(), HISTFILE: '/dev/null' })
 		.filter(([name]) => name !== 'ELECTRON_RUN_AS_NODE' && !name.startsWith('VSCODE_')));
 	const log = openSync(join(profile, 'code.log'), 'a');
 	const child = spawn(program, args, { detached: true, env, stdio: ['ignore', log, log] });
@@ -177,6 +174,7 @@ export class Window {
 	readonly session: Session;
 	readonly page: Page;
 	private readonly browser: Browser;
+	private readonly focusable = new WeakSet<Frame>();
 	private settingsRead = 0;
 
 	private constructor(session: Session, browser: Browser, page: Page) {
@@ -261,9 +259,7 @@ export class Window {
 
 	/** Opens a terminal in a folder of a multi-root workspace. */
 	async newTerminal(folder: string): Promise<void> {
-		await this.page.keyboard.press('F1');
-		await this.page.locator('.quick-input-widget:visible .quick-input-box input').first().fill('>Terminal: Create New Terminal');
-		await this.page.locator('.quick-input-list .monaco-list-row').first().click();
+		await this.command('Terminal: Create New Terminal');
 		await this.page.locator('.quick-input-list .monaco-list-row', { hasText: basename(folder) }).last().click();
 		await this.promptReady();
 	}
@@ -301,10 +297,30 @@ export class Window {
 	async graph(): Promise<Frame> {
 		return until('the graph view', async () => {
 			for (const frame of this.page.frames()) {
-				if (await frame.locator('#intertwine').count().catch(() => 0)) return frame;
+				if (!await frame.locator('#intertwine').count().catch(() => 0)) continue;
+				await this.keepFocusable(frame);
+				return frame;
 			}
 			return undefined;
 		}, 30_000);
+	}
+
+	/**
+	 * Only one window can be in front, and in the others a new page never hears that it has the focus. Playwright
+	 * pretends that every window is in front, but only for the main page.
+	 */
+	private async keepFocusable(graph: Frame): Promise<void> {
+		// The webview is a page of its own; the graph is a frame inside that.
+		const webview = graph.parentFrame()!;
+		if (this.focusable.has(webview)) return;
+		this.focusable.add(webview);
+		const session = await this.page.context().newCDPSession(webview);
+		await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+	}
+
+	/** Whether the keyboard is in the graph, as both VS Code and the graph see it. */
+	async graphFocused(): Promise<boolean> {
+		return await this.page.evaluate(() => document.activeElement?.tagName === 'IFRAME') && await (await this.graph()).evaluate(() => document.hasFocus());
 	}
 
 	/**

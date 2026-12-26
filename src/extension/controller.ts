@@ -1,7 +1,7 @@
 import { basename, dirname, resolve } from 'node:path';
 import * as vscode from 'vscode';
 import { Git } from '../core/git.ts';
-import { findDirs, readGraph, type GitDirs } from '../core/graph.ts';
+import { findDirs, readGraph, type GitDirs, type GraphCache } from '../core/graph.ts';
 import { matchCommits } from '../core/match.ts';
 import type { FromWebview, Graph, ToWebview } from '../protocol.ts';
 import { openChanges } from './diff.ts';
@@ -11,7 +11,15 @@ import { switchBranch } from './switch.ts';
 import { Triggers } from './triggers.ts';
 import { GraphView } from './view.ts';
 
-interface Repo { git: Git; dirs: GitDirs; source: Repository }
+interface Repo { git: Git; dirs: GitDirs; source: Repository; cache: GraphCache }
+
+/** What is on screen, and what it was read from. Replaced as a whole, so its parts always belong together. */
+interface Shown {
+	repo?: Repo;
+	graph?: Graph;
+	/** A repo that the view offers to open. */
+	offered?: string;
+}
 
 /** Where the active terminal is, if that is known and on this computer. */
 function terminalFolder(): string | undefined {
@@ -37,14 +45,13 @@ export class Controller implements vscode.Disposable {
 	);
 	private readonly fetcher = new Fetcher(() => this.refresh(), () => this.triggers.busy);
 	private readonly subscriptions: vscode.Disposable[] = [];
+	/** The repo that is watched. While it is being read, another can still be on screen. */
 	private repo?: Repo;
+	private shown: Shown = {};
 	/** The repo around the active terminal's folder, whether VS Code has opened it or not. */
 	private terminal?: { folder: string; dirs: Promise<GitDirs | undefined> };
-	/** A repo that the view offers to open. */
-	private offered?: string;
 	/** Listens to VS Code's own view of the repo. */
 	private following?: vscode.Disposable;
-	private graph?: Graph;
 	/** Stops the refresh that is running. `again` is set when another is wanted after it. */
 	private running?: AbortController;
 	private again = false;
@@ -64,8 +71,9 @@ export class Controller implements vscode.Disposable {
 			this.fetcher,
 			view.onMessage(message => void this.act(message)),
 			view.onVisible(visible => {
-				if (visible) this.refresh();
-				else this.fetcher.follow(undefined);
+				if (visible) return this.refresh();
+				this.running?.abort();
+				this.fetcher.follow(undefined);
 			}),
 			api.onDidChangeState(() => this.refresh()),
 			api.onDidOpenRepository(() => this.reopened()),
@@ -95,9 +103,13 @@ export class Controller implements vscode.Disposable {
 		}
 		const running = this.running = new AbortController();
 		void this.read(running.signal)
-			.catch(error => {
-				if (running.signal.aborted) return;
-				this.post({ type: 'empty', text: `Git could not read this repo: ${error instanceof Error ? error.message : String(error)}` });
+			.catch((error: unknown): [Shown, ToWebview] => [{}, { type: 'empty', text: `Git could not read this repo: ${error instanceof Error ? error.message : String(error)}` }])
+			.then(next => {
+				if (!next || running.signal.aborted) return;
+				const [shown, message] = next;
+				this.shown = shown;
+				this.fetcher.follow(shown.repo?.git);
+				this.post(message);
 			})
 			.finally(() => {
 				this.running = undefined;
@@ -107,35 +119,36 @@ export class Controller implements vscode.Disposable {
 			});
 	}
 
-	private async read(signal: AbortSignal): Promise<void> {
-		if (this.api.state !== 'initialized') return;
+	/** Finds the repo to show, and reads it. `undefined` while VS Code is still looking for repos. */
+	private async read(signal: AbortSignal): Promise<[Shown, ToWebview] | undefined> {
+		if (this.api.state !== 'initialized') return undefined;
 		const here = await this.terminalDirs();
 		const repo = await this.pickRepo(here);
 		if (!repo) {
-			this.graph = undefined;
-			const open = this.offered = (here ?? await this.workspaceDirs())?.root;
-			this.post(open ? { type: 'empty', text: `VS Code hasn't opened the Git repo that this folder is in: ${open}`, open }
-				: { type: 'empty', text: 'Open a folder with a Git repo to see its graph.' });
-			return;
+			const open = (here ?? await this.workspaceDirs())?.root;
+			const text = open ? `VS Code hasn't opened the Git repo that this folder is in: ${open}` : 'Open a folder with a Git repo to see its graph.';
+			return [{ offered: open }, { type: 'empty', text, open }];
 		}
 		const { answered } = this;
 		const settings = vscode.workspace.getConfiguration('intertwine', repo.source.rootUri);
 		const graph = await readGraph(repo.git, repo.dirs, {
 			trunk: settings.get<string>('trunk')?.trim(),
 			trunkContext: settings.get<number>('trunkContext'),
+			cache: repo.cache,
 			signal,
 		});
-		const moves = graph && this.graph?.root === graph.root ? await matchCommits(repo.git, this.graph.commits, graph.commits, signal) : [];
-		if (signal.aborted) return;
-		this.graph = graph;
-		const elsewhere = this.offered = here && here.root !== repo.dirs.root ? here.root : undefined;
-		if (this.view.visible) this.fetcher.follow(repo.git);
+		const elsewhere = here && here.root !== repo.dirs.root ? here.root : undefined;
 		const name = this.api.repositories.length > 1 ? this.nameOf(repo.source) : undefined;
-		this.post(graph ? { type: 'graph', graph, moves, answered, repo: name, elsewhere, stale: this.fetcher.stale } : { type: 'empty', text: await this.whyEmpty(repo.git, name) });
+		const shown: Shown = { repo, graph, offered: elsewhere };
+		if (!graph) return [shown, { type: 'empty', text: await this.whyEmpty(repo.git, name) }];
+		const last = this.shown.graph;
+		const moves = last && last !== graph && last.root === graph.root ? await matchCommits(repo.git, last.commits, graph.commits, signal) : [];
+		return [shown, { type: 'graph', graph, moves, answered, repo: name, elsewhere, stale: this.fetcher.staleOf(repo.git) }];
 	}
 
 	private post(message: ToWebview): void {
-		const text = JSON.stringify(message);
+		// The same graph once more, now without the moves that led to it, is nothing new.
+		const text = JSON.stringify({ ...message, moves: undefined });
 		if (text === this.sent) return;
 		this.sent = text;
 		this.view.post(message);
@@ -200,8 +213,8 @@ export class Controller implements vscode.Disposable {
 
 	/** Opens the repo that was offered, which makes it show up in the Source Control view too. */
 	private async openOffered(): Promise<void> {
-		if (!this.offered) return;
-		const opened = await this.api.openRepository(vscode.Uri.file(this.offered));
+		if (!this.shown.offered) return;
+		const opened = await this.api.openRepository(vscode.Uri.file(this.shown.offered));
 		// Older versions of VS Code only open a repo further up after asking.
 		if (!opened) await vscode.commands.executeCommand('git.openRepositoriesInParentFolders');
 	}
@@ -217,17 +230,17 @@ export class Controller implements vscode.Disposable {
 		if (!dirs) return this.repo = undefined;
 		this.following = source.state.onDidChange(() => this.triggers.soon());
 		this.triggers.watch(dirs);
-		return this.repo = { git, dirs, source };
+		return this.repo = { git, dirs, source, cache: {} };
 	}
 
 	private async act(message: FromWebview): Promise<void> {
 		try {
-			if (message.type === 'ready') this.refresh();
 			if (message.type === 'open-repo') await this.openOffered();
-			if (!this.repo || !this.graph) return;
-			const { git, dirs, source } = this.repo;
+			const { repo, graph } = this.shown;
+			if (!repo || !graph) return;
+			const { git, dirs, source } = repo;
 			if (message.type === 'open') {
-				const commit = this.graph.commits.find(item => item.hash === message.hash);
+				const commit = graph.commits.find(item => item.hash === message.hash);
 				if (commit) await openChanges(this.api, git, dirs.root, commit);
 				if (message.stay) await vscode.commands.executeCommand(`${GraphView.id}.focus`);
 			} else if (message.type === 'switch') {

@@ -9,8 +9,8 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, run } from '../check.ts';
-import { GraphPage, graphOf, openBrowser, type Theme } from '../page.ts';
-import { removeTemp } from '../repo.ts';
+import { GraphPage, openBrowser, type Theme } from '../page.ts';
+import { graphOf, removeTemp } from '../repo.ts';
 import { buildScenario, type ScenarioName } from '../scenarios.ts';
 import { project } from '../vscode.ts';
 
@@ -46,7 +46,7 @@ const browser = await openBrowser();
 const graphs = new Map<ScenarioName, Graph>();
 for (const name of new Set(Object.values(shots).map(shot => shot.scenario))) {
 	const scenario = buildScenario(name);
-	graphs.set(name, (await graphOf(scenario.dir))!);
+	graphs.set(name, await graphOf(scenario.dir));
 	removeTemp(scenario.root);
 }
 rmSync(output, { recursive: true, force: true });

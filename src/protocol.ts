@@ -17,6 +17,8 @@ export interface Commit {
 	sync: Sync;
 	/** Reachable from trunk. */
 	trunk: boolean;
+	/** On trunk's own line, at or below the oldest commit that a shown branch touches. */
+	context?: boolean;
 	/** How many merged parents aren't shown. Only on trunk, where merged side branches are finished work. */
 	hidden?: number;
 	/** Set when this isn't a commit, but stands for history that a limit cut off. */

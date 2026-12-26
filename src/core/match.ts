@@ -47,7 +47,7 @@ async function patchIds(git: Git, hashes: string[], signal?: AbortSignal): Promi
 		const diffs = await git.raw([
 			'log', '-p', '--no-walk=unsorted', '--stdin', '--format=commit %H', '--no-show-signature', '--no-color', '--no-ext-diff', '--no-textconv',
 			'--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--submodule=short', '--unified=3',
-		], { input: hashes.map(hash => `${hash}\n`).join(''), signal: limit });
+		], { input: hashes, signal: limit });
 		const lines = await git.lines(['patch-id', '--stable'], { input: diffs, signal: limit });
 		return new Map(lines.map(line => line.split(' ').reverse() as [string, string]));
 	} catch (error) {

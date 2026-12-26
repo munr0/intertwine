@@ -11,6 +11,7 @@ export const bugs: Bug[] = [
 	{ name: 'logic: rewritten commits are matched by subject alone', file: 'src/core/match.ts', from: 'JSON.stringify([commit.author, commit.email, commit.date, commit.subject])', to: 'commit.subject', parts: ['logic-cases', 'motion'] },
 	{ name: 'logic: the patch ID half of the matching never works', file: 'src/core/match.ts', from: "'--stable'", to: "'--stabel'", parts: ['logic-cases'] },
 	{ name: 'logic: SSH may prompt during a background fetch', file: 'src/core/fetch.ts', from: '-o BatchMode=yes', to: '', parts: ['logic-cases'] },
+	{ name: 'logic: a push is not noticed, because the graph looks unchanged', file: 'src/core/graph.ts', from: 'JSON.stringify([position, refLines,', to: 'JSON.stringify([position,', parts: ['logic-cases'] },
 	// Layout and picture
 	{ name: 'layout: a merge line runs through newer trunk commits', file: 'src/core/layout.ts', from: 'target.nodes[0].id === parent', to: 'target', parts: ['picture-layout'] },
 	{ name: 'layout: a fold hides commits that a branch touches', file: 'src/core/layout.ts', from: 'if (!commit.trunk) for (const parent of commit.parents) keep.add(parent);', to: ';', parts: ['picture-layout'] },
@@ -42,7 +43,7 @@ export const bugs: Bug[] = [
 	{ name: 'ui: the graph only notices Git commands in the terminal', file: 'src/extension/triggers.ts', from: 'const soon = () => this.soon();', to: 'const soon = () => undefined;', parts: ['timed-live', 'ui-repos'] },
 	{ name: 'ui: every step of a rebase is shown', file: 'src/extension/triggers.ts', from: 'this.busy && this.dirs && isMidway(this.dirs.dir)', to: 'false', parts: ['timed-motion', 'timed-live'] },
 	{ name: 'ui: it stays on the first repo', file: 'src/extension/controller.ts', from: '	private moved(): void {', to: '	private moved(): void {\n		return;', parts: ['ui-repos'] },
-	{ name: 'ui: fetching goes on while the graph is hidden', file: 'src/extension/controller.ts', from: 'else this.fetcher.follow(undefined);', to: '', parts: ['ui-fetch'] },
+	{ name: 'ui: fetching goes on while the graph is hidden', file: 'src/extension/controller.ts', from: 'this.fetcher.follow(undefined);', to: '', parts: ['ui-fetch'] },
 	{ name: 'ui: Space leaves the graph', file: 'src/webview/main.ts', from: 'hash: row.commit.hash, stay }', to: 'hash: row.commit.hash, stay: false }', parts: ['ui-view'] },
-	{ name: 'ui: a failed fetch is not mentioned', file: 'src/extension/controller.ts', from: 'stale: this.fetcher.stale', to: 'stale: undefined', parts: ['ui-fetch'] },
+	{ name: 'ui: a failed fetch is not mentioned', file: 'src/extension/controller.ts', from: 'stale: this.fetcher.staleOf(repo.git)', to: 'stale: undefined', parts: ['ui-fetch'] },
 ];

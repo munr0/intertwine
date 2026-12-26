@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, equal } from '../check.ts';
 import { git, pushFromTeammate } from '../repo.ts';
-import { openUi, runUi, subjects, type Ui } from '../ui.ts';
+import { openUi, runUi, showsSubject, subjects, type Ui } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const windows = process.platform === 'win32';
@@ -58,12 +58,11 @@ check('the graph follows every Git command within a second', async () => {
 
 check('commands that do not start with git, and other programs, are noticed too', async () => {
 	const { dir, graph, window } = team;
-	const shows = (subject: string) => until(`"${subject}" in the graph`, async () => (await subjects(graph)).includes(subject));
 	await window.type(windows ? 'function save { git commit -q --allow-empty -m $args[0] }' : 'save() { git commit -q --allow-empty -m "$1"; }');
 	await window.type('save "By an alias"');
-	await shows('By an alias');
+	await showsSubject(graph, 'By an alias');
 	git(dir, 'commit', '-q', '--allow-empty', '-m', 'By another program');
-	await shows('By another program');
+	await showsSubject(graph, 'By another program');
 	git(dir, 'pack-refs', '--all');
 	git(dir, 'branch', '-f', 'login', 'HEAD');
 	git(dir, 'switch', '-q', 'login');
@@ -79,7 +78,7 @@ check('a commit from the Source Control view shows up', async () => {
 	await page.locator('.scm-editor .monaco-editor').first().click();
 	await page.keyboard.type('From Source Control');
 	await page.keyboard.press('Control+Enter');
-	await until('the commit in the graph', async () => (await subjects(graph)).includes('From Source Control'));
+	await showsSubject(graph, 'From Source Control');
 });
 
 check('a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view', async () => {

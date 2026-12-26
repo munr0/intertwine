@@ -85,21 +85,20 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 		byId('reason').textContent = data.text;
 		byId('open').hidden = !data.open;
 		byId('open').title = data.open ?? '';
+		return;
 	}
-	if (graph) {
-		switcher.update(graph, data.type === 'graph' ? data.answered : 0);
-		showStale(data.type === 'graph' ? data.stale : undefined);
-		const { repo = '', elsewhere } = data as Extract<ToWebview, { type: 'graph' }>;
-		byId('repo').textContent = repo;
-		byId('repo').title = `${graph.root}\nThe graph follows the active terminal.`;
-		byId('elsewhere').textContent = elsewhere ? `Terminal is in ${elsewhere.split('/').at(-1)!} – show it` : '';
-		byId('elsewhere').title = elsewhere ? `Open ${elsewhere} in VS Code, and show its graph.` : '';
-		const [note, more] = graph.operation ? [`${graph.operation === 'am' ? 'git am' : graph.operation[0].toUpperCase() + graph.operation.slice(1)} in progress`, 'Finish or abort it to switch branches.']
-			: graph.trunk ? ['', ''] : noTrunk(graph);
-		byId('note').textContent = note;
-		byId('note').title = note && `${note}\n${more}`;
-	}
-	draw(data.type === 'graph' ? data.moves : []);
+	const { graph: { root, operation, trunk }, repo = '', elsewhere } = data;
+	switcher.update(data.graph, data.answered);
+	showStale(data.stale);
+	byId('repo').textContent = repo;
+	byId('repo').title = `${root}\nThe graph follows the active terminal.`;
+	byId('elsewhere').textContent = elsewhere ? `Terminal is in ${elsewhere.split('/').at(-1)!} – show it` : '';
+	byId('elsewhere').title = elsewhere ? `Open ${elsewhere} in VS Code, and show its graph.` : '';
+	const [note, more] = operation ? [`${operation === 'am' ? 'git am' : operation[0].toUpperCase() + operation.slice(1)} in progress`, 'Finish or abort it to switch branches.']
+		: trunk ? ['', ''] : noTrunk(data.graph);
+	byId('note').textContent = note;
+	byId('note').title = note && `${note}\n${more}`;
+	draw(data.moves);
 });
 
 /** Short enough for one line beside the dropdown, with the rest in the tooltip. */

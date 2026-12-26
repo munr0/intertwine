@@ -1,11 +1,14 @@
 // Builds throwaway Git repos. Whole histories go through one `git fast-import`,
 // because on Windows a process per commit would make random testing too slow.
 
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { Git } from '../src/core/git.ts';
+import { findDirs, readGraph, type GraphOptions } from '../src/core/graph.ts';
+import type { Graph } from '../src/protocol.ts';
 
 const tempRoot = join(realpathSync.native(tmpdir()), 'intertwine');
 
@@ -84,8 +87,6 @@ export interface CommitOptions {
 	parents?: string[];
 	message?: string;
 	author?: string;
-	/** Seconds since the epoch. Defaults to one hour after the previous commit. */
-	date?: number;
 	files?: Record<string, string>;
 }
 
@@ -97,13 +98,13 @@ export class RepoBuilder {
 	private readonly out: string[] = [];
 	private readonly refs: string[] = [];
 	private date = START;
-	head = 'main';
+	private head = 'main';
 
 	/** Adds a commit called `name`, so later calls can refer to it. */
 	commit(name: string, options: CommitOptions = {}): this {
 		const { parents = [], message = name, author = 'Ada Park', files = { [`${name.replace(/\W/g, '-')}.txt`]: `${name}\n` } } = options;
 		const mark = this.marks.size + 1;
-		const date = this.date = options.date ?? this.date + 3600;
+		const date = this.date += 3600;
 		const who = `${author} <${author.split(' ')[0].toLowerCase()}@example.com> ${date} +0000`;
 		// Merges take both sides, as a clean `git merge` would. Other commits inherit their parent's files.
 		const tree = Object.assign(Object.create(parents.length === 1 ? this.trees.get(parents[0])! : null), ...parents.length > 1 ? parents.toReversed().map(parent => flat(this.trees.get(parent)!)) : [], files) as Record<string, string>;
@@ -131,6 +132,12 @@ export class RepoBuilder {
 	/** Points a ref at a commit: `main`, or `origin/main` for a remote one. */
 	branch(name: string, commit: string, remote = name.startsWith('origin/')): this {
 		this.refs.push(`reset refs/${remote ? 'remotes' : 'heads'}/${name}\nfrom :${this.mark(commit)}\n\n`);
+		return this;
+	}
+
+	/** The branch that is checked out. */
+	on(branch: string): this {
+		this.head = branch;
 		return this;
 	}
 
@@ -184,12 +191,35 @@ function data(text: string): string {
 }
 
 /** Adds a commit to a branch of a bare repo, as if a teammate had pushed it. */
-export function pushFromTeammate(remote: string, branch: string, message: string, author = 'Sam Ortiz', from = `refs/heads/${branch}^0`): string {
-	const who = `${author} <${author.split(' ')[0].toLowerCase()}@example.com> ${Math.floor(Date.now() / 1000)} +0000`;
+export function pushFromTeammate(remote: string, branch: string, message: string): string {
+	const who = `Sam Ortiz <sam@example.com> ${Math.floor(Date.now() / 1000)} +0000`;
 	execFileSync('git', ['fast-import', '--quiet', '--force'], {
 		cwd: remote, env,
-		input: `commit refs/heads/${branch}\nauthor ${who}\ncommitter ${who}\n${data(message)}from ${from}\n`
+		input: `commit refs/heads/${branch}\nauthor ${who}\ncommitter ${who}\n${data(message)}from refs/heads/${branch}^0\n`
 			+ `M 100644 inline ${message.replace(/\W+/g, '-')}.txt\n${data(`${message}\n`)}\n`,
 	});
 	return git(remote, 'rev-parse', branch);
+}
+
+/** The graph of a folder, as the extension would read it. `undefined` without a repo, or without commits. */
+export async function maybeGraph(dir: string, options?: GraphOptions): Promise<Graph | undefined> {
+	const repo = new Git(dir);
+	const dirs = await findDirs(repo);
+	return dirs && readGraph(repo, dirs, options);
+}
+
+export async function graphOf(dir: string, options?: GraphOptions): Promise<Graph> {
+	const graph = await maybeGraph(dir, options);
+	if (!graph) throw new Error(`no graph in ${dir}`);
+	return graph;
+}
+
+/** Runs a script with Node, and collects what it prints. */
+export function runNode(cwd: string, ...args: string[]): Promise<{ code: number | null; output: string }> {
+	return new Promise(done => {
+		const child = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+		let output = '';
+		for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => output += String(chunk));
+		child.on('close', code => done({ code, output }));
+	});
 }

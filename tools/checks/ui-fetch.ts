@@ -4,10 +4,11 @@ import { existsSync, renameSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { git, pushFromTeammate } from '../repo.ts';
-import { openUi, runUi, showGraph, subjects, type Ui } from '../ui.ts';
-import { until } from '../vscode.ts';
+import { openUi, runUi, showGraph, showsSubject, subjects, type Ui } from '../ui.ts';
+import { until, type Window } from '../vscode.ts';
 
 /** Three seconds, in minutes. */
 const often = { 'intertwine.fetchInterval': 0.05 };
@@ -26,12 +27,15 @@ const [opened, timed, locked] = await Promise.all([
 	openUi('team', { prepare: ({ dir }) => git(dir, 'remote', 'set-url', 'origin', `http://127.0.0.1:${(server.address() as AddressInfo).port}/private.git`) }),
 ]);
 
-const shows = ({ graph }: Ui, subject: string) => until(`"${subject}" in the graph`, async () => (await subjects(graph)).includes(subject));
+async function hidePanel(window: Window): Promise<void> {
+	await window.command('View: Toggle Panel Visibility');
+	await until('the panel to close', async () => !await window.page.locator('.part.panel').isVisible());
+}
 const stale = ({ graph }: Ui) => graph.locator('#stale').innerText();
 const remoteTip = ({ dir }: Ui) => git(dir, 'rev-parse', 'refs/remotes/origin/login');
 
 check('opening the graph fetches, and leaves FETCH_HEAD alone', async () => {
-	await shows(opened, 'Pushed before opening');
+	await showsSubject(opened.graph, 'Pushed before opening');
 	assert(await opened.graph.locator('.row.remote', { hasText: 'Pushed before opening' }).count(), 'it is on the remote only');
 	assert(!existsSync(join(opened.dir, '.git', 'FETCH_HEAD')), 'FETCH_HEAD was written');
 	equal(await stale(opened), '', 'stale indicator');
@@ -39,18 +43,17 @@ check('opening the graph fetches, and leaves FETCH_HEAD alone', async () => {
 
 check('opening the graph again fetches again', async () => {
 	const { window } = opened;
-	await window.command('View: Toggle Panel Visibility');
-	await until('the panel to close', async () => !await window.page.locator('.part.panel').isVisible());
+	await hidePanel(window);
 	pushFromTeammate(opened.remote!, 'login', 'Pushed while closed');
-	await new Promise(resolve => setTimeout(resolve, 5000));
+	await sleep(5000);
 	opened.graph = await showGraph(window);
-	await until('the push', async () => (await subjects(opened.graph)).includes('Pushed while closed'), 5000);
+	await showsSubject(opened.graph, 'Pushed while closed', 5000);
 });
 
 check('it fetches again on a timer, and forgets branches that were deleted', async () => {
 	pushFromTeammate(timed.remote!, 'login', 'Pushed later');
 	git(timed.remote!, 'update-ref', '-d', 'refs/heads/sam/login-tests');
-	await shows(timed, 'Pushed later');
+	await showsSubject(timed.graph, 'Pushed later');
 	await until('the deleted branch to go', async () => !(await subjects(timed.graph)).includes('Test empty password'));
 });
 
@@ -67,25 +70,24 @@ check('a failed fetch keeps the graph and shows a quiet note, until one works', 
 
 check('nothing is fetched while the graph is hidden, or when turned off', async () => {
 	const { window } = timed;
-	await window.command('View: Toggle Panel Visibility');
-	await until('the panel to close', async () => !await window.page.locator('.part.panel').isVisible());
+	await hidePanel(window);
 	// A fetch that had started already may still finish.
-	await new Promise(resolve => setTimeout(resolve, 1500));
+	await sleep(1500);
 	const before = remoteTip(timed);
 	pushFromTeammate(timed.remote!, 'login', 'Pushed while hidden');
-	await new Promise(resolve => setTimeout(resolve, 7000));
+	await sleep(7000);
 	equal(remoteTip(timed), before, 'the remote branch, after two intervals');
 	timed.graph = await showGraph(window);
-	await shows(timed, 'Pushed while hidden');
+	await showsSubject(timed.graph, 'Pushed while hidden');
 
 	await window.settings({ ...often, 'intertwine.autoFetch': false });
-	await new Promise(resolve => setTimeout(resolve, 1500));
+	await sleep(1500);
 	const off = remoteTip(timed);
 	pushFromTeammate(timed.remote!, 'login', 'Pushed while off');
-	await new Promise(resolve => setTimeout(resolve, 7000));
+	await sleep(7000);
 	equal(remoteTip(timed), off, 'the remote branch, when turned off');
 	await window.settings(often);
-	await shows(timed, 'Pushed while off');
+	await showsSubject(timed.graph, 'Pushed while off');
 });
 
 check('a remote that wants a password is never asked for one', async () => {
