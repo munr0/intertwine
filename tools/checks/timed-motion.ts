@@ -3,6 +3,7 @@
 import { assert, check } from '../check.ts';
 import { git, pushFromTeammate } from '../repo.ts';
 import { openUi, runUi } from '../ui.ts';
+import { until } from '../vscode.ts';
 
 const { dir, remote, graph, window } = await openUi('rebase', { terminal: true });
 
@@ -73,6 +74,16 @@ check('a rebase slides every commit to its new place in a real window', async ()
 	assert(old.every(hash => !frames[0].dots[hash]), 'the old ones must not be left behind');
 	const ys = frames.map(frame => frame.dots[now[0]].y);
 	assertPlayed(frames, ys, Math.min(...ys) + 0.5, Math.max(...ys) - 0.5, 'sliding');
+});
+
+check('a slow rebase is one movement too, not a show of its steps', async () => {
+	git(dir, 'reset', '-q', '--hard', 'ORIG_HEAD');
+	await until('the reset to show', () => graph.evaluate(hash => !!document.querySelector(`#dots > [data-id="${hash}"]:not(.leaving)`) && !document.querySelector('.moving'), git(dir, 'rev-parse', 'HEAD')));
+	// Half a second between commits, long enough for the files to seem quiet.
+	const frames = await record(() => window.type('git rebase -q --exec "sleep 0.5" origin/main'));
+	const now = git(dir, 'rev-list', 'origin/main..HEAD').split('\n');
+	assert(!git(dir, 'status').includes('rebase in progress'), 'it moved before the rebase was done');
+	for (const hash of now) assert(frames.every(frame => frame.dots[hash]?.scale === 1), `${hash.slice(0, 9)} did not slide`);
 });
 
 await runUi();

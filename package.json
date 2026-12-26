@@ -294,6 +294,7 @@
     "lint": "eslint src tools",
     "drive": "node tools/drive.ts",
     "verify": "node tools/verify.ts",
+    "prove": "node tools/prove.ts",
     "vscode:prepublish": "node esbuild.mjs --production"
   },
   "devDependencies": {

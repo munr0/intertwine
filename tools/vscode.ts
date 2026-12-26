@@ -54,6 +54,7 @@ const settings = {
 	'git.autofetch': false,
 	'git.openRepositoryInParentFolders': 'never',
 	'terminal.integrated.enablePersistentSessions': false,
+	'terminal.integrated.defaultProfile.windows': 'PowerShell',
 	'terminal.integrated.gpuAcceleration': 'off',
 };
 

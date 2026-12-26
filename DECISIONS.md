@@ -101,3 +101,8 @@ One line each: what was chosen, and why.
 - Patch IDs get half a second. If a diff is too big for that, or Git has already cleaned up the old commits, only the fallback is used.
 - An amend that changes both the diff and the message has no match, by the rules in SPEC section 9, so it fades instead of staying. Worth a second look: author and date alone would match it.
 - An early version set `diff.orderFile` to nothing, to undo user config. That makes `git log -p` fail, and the fallback hid it until a check for a reworded commit. `git patch-id --stable` doesn't depend on file order, so it isn't needed.
+
+## Proving the checks
+
+- `npm run prove` plants 28 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All 28 are caught.
+- The first round missed one and caught two only by luck, so three checks were made stronger: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.

@@ -50,6 +50,9 @@ check('the graph follows every Git command within a second', async () => {
 	}
 	console.log(`        ${times.join(', ')}`);
 	equal(slow, [], 'updates that took more than a second');
+	// Noticing the end of a command is quicker than the backup, which first waits for files to be quiet.
+	const usual = times.map(text => Number(/(-?\d+) ms/.exec(text)![1])).sort((a, b) => a - b)[Math.floor(times.length / 2)];
+	assert(usual < 600, `updates usually took ${usual} ms, so the end of a command isn't what triggered them`);
 	equal(await team.graph.locator('#branch').evaluate((select: HTMLSelectElement) => select.selectedOptions[0].text), `detached @ ${git(dir, 'rev-parse', 'HEAD').slice(0, 7)}`, 'detached');
 });
 

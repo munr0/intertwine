@@ -206,6 +206,8 @@ check('rewritten commits are matched by patch, then by author, date and subject'
 	git(dir, 'cherry-pick', reworded);
 	git(dir, 'commit', '-q', '--amend', '-m', 'Other words', '--date=2026-03-01T00:00:00Z');
 	git(dir, 'cherry-pick', '--allow-empty', none);
+	// The same words, but another commit.
+	git(dir, 'commit', '-q', '--allow-empty', '-m', 'Dropped');
 	const after = await graphOf(dir);
 	const subject = (graph: Graph, hash: string) => graph.commits.find(commit => commit.hash === hash)!.subject;
 	const moves = await matchCommits(new Git(dir), before.commits, after.commits);
