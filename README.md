@@ -4,9 +4,9 @@ A Visual Studio Code extension that draws a live, animated commit graph of only 
 
 Most graphs show every branch in the repo, or only your own. Neither answers the question that matters before you push, merge or rebase: *whose work is entangled with mine right now, and what state is it in?* Intertwine shows trunk, your branch, and any branch that shares unmerged commits with it. Everything else stays hidden.
 
-<img src="media/demo.gif" width="1000" alt="A commit, a push and a rebase typed in the terminal, with the graph reacting to each">
+<img src="media/demo.gif" width="1000" alt="The graph reacting to a switch to another branch in the dropdown, a commit, a teammate's new commit, a rebase and a push, and then a click on a commit to see its changes">
 
-You type Git commands as usual, and the graph reacts within a second. After a rebase, each commit slides to its new place, so you can see what became of it.
+You type Git commands as usual, and the graph reacts within a second. What teammates push shows up by itself. After a rebase, each commit slides to its new place, so you can see what became of it – and, until you push again, who is still on the old version.
 
 ## Reading the graph
 

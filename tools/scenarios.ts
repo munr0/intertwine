@@ -65,6 +65,22 @@ export const scenarios = {
 		return finish(builder.on('search'), root);
 	},
 
+	/** For the recording in the README: two small features, each with a teammate's branch on it. The second is real code. */
+	demo: root => {
+		const form = (...lines: string[]) => ({ 'src/login.ts': ['export function login(form: LoginForm) {', '\tconst { email, password } = form;', ...lines, '\treturn post("/login", { email, password });', '}', ''].join('\n') });
+		const builder = trunk(11)
+			.commit('Q1', { parents: ['T10'], message: 'Add search box' })
+			.commit('Q2', { parents: ['Q1'], message: 'Rank results' })
+			.commit('P1', { parents: ['Q1'], message: 'Cache results', author: 'Priya Nair' })
+			.commit('F1', { parents: ['T9'], message: 'Add login form', files: form() })
+			.commit('F2', { parents: ['F1'], message: 'Validate email\n\nChecks the address before the form is sent, so the server\nnever sees one it would only reject.', files: form('\tif (!email.includes("@")) {', '\t\treturn fail("That is not an email address");', '\t}') })
+			.commit('F3', { parents: ['F2'], message: 'Remember me checkbox', files: { 'src/remember.ts': 'export const remember = (days = 30) => days * 86_400;\n' } })
+			.commit('S1', { parents: ['F2'], message: 'Test login form', author: 'Sam Ortiz' })
+			.branch('origin/main', 'T11').branch('main', 'T11').branch('login', 'F3').branch('origin/login', 'F2').branch('origin/sam/login-tests', 'S1')
+			.branch('search', 'Q2').branch('origin/search', 'Q2').branch('origin/priya/search-cache', 'P1');
+		return finish(builder.on('search'), root);
+	},
+
 	/** One commit, on a trunk that has moved on by 300. */
 	behind: root => {
 		const builder = trunk(330).commit('F1', { parents: ['T30'], message: 'Fix the login redirect' })
