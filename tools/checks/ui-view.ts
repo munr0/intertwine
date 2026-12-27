@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { git } from '../repo.ts';
 import { openUi, runUi, showGraph, steady, subjects } from '../ui.ts';
-import { until } from '../vscode.ts';
+import { OLDEST, until } from '../vscode.ts';
 
 const [team, empty] = await Promise.all([openUi('team'), openUi('empty')]);
 const { window: { page }, commits, window } = team;
@@ -84,8 +84,9 @@ check('the commit in the editor is marked in the graph, and its menu copies the 
 	const marked = () => graph.locator('.row.opened').evaluateAll(rows => rows.map(row => row.getAttribute('data-id')));
 	await graph.locator(`.row[data-id="${commits.get('F3')}"]`).click();
 	await until('F3 to be marked', async () => JSON.stringify(await marked()) === JSON.stringify([commits.get('F3')]));
-	// Once it has loaded, the diff takes the keyboard, and that closes a menu.
+	// Once it has loaded, the diff takes the keyboard, and that closes a menu. In the oldest version it never does.
 	await page.locator('.multiDiffEntry').first().waitFor();
+	if (process.env.VSCODE_VERSION !== OLDEST) await until('the keyboard in the diff', () => page.evaluate(() => !!document.activeElement?.closest('.part.editor')));
 	await steady('the diff to load', () => page.evaluate(() => [document.title, document.activeElement?.className]));
 	await graph.locator(`.row[data-id="${commits.get('F2')}"]`).click({ button: 'right' });
 	const item = page.locator('.context-view .action-label', { hasText: 'Copy Commit Hash' });

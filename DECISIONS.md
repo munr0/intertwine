@@ -219,3 +219,4 @@ The owner found that the graph "steals the terminal tab": the old offer put the 
 - The icon is four commits with crossing lines. The first try, with small filled dots, looked like a close button.
 - Checks that went with what was removed: the offer (`ui-focus`, and its pictures in `screenshots`), the button in the view's title, and the status bar button bringing back the side bars exactly. `timed-live` now goes back to the graph after a commit from Source Control, because the two share the side bar.
 - The oldest VS Code now also stays maximized over a reload, so `ui-focus` no longer makes an exception for it.
+- `ui-view` opened the commit menu before a new diff had taken the keyboard, which closes the menu. It waited for half a second of quiet, and on CI the diff can take longer. It now waits for the diff to have the keyboard.
