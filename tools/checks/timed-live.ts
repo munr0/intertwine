@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, equal } from '../check.ts';
 import { git, pushFromTeammate } from '../repo.ts';
-import { openUi, runUi, showGraph, showsSubject, subjects, type Ui } from '../ui.ts';
+import { openUi, runUi, showsSubject, sideBarIcon, subjects, type Ui } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const windows = process.platform === 'win32';
@@ -69,19 +69,19 @@ check('commands that do not start with git, and other programs, are noticed too'
 	await until('the branch', async () => await graph.locator('#branch').inputValue() === 'login');
 });
 
-check('a commit from the Source Control view shows up', async () => {
-	const { dir, window, window: { page } } = team;
+check('a commit made through VS Code itself shows up', async () => {
+	const { dir, graph, window, window: { page } } = team;
 	writeFileSync(join(dir, 'new.txt'), 'new\n');
 	git(dir, 'add', 'new.txt');
-	await page.locator('.activitybar .action-label[aria-label^="Source Control"]').click();
-	await page.locator('.scm-view .monaco-list-row', { hasText: 'new.txt' }).waitFor();
-	await page.locator('.scm-editor .monaco-editor').first().click();
-	await page.keyboard.type('From Source Control');
-	await page.keyboard.press('Control+Enter');
-	await until('the commit', () => git(dir, 'log', '-1', '--format=%s').includes('From Source Control'));
-	// They share the side bar, so it is there once the graph is back.
-	team.graph = await showGraph(window);
-	await showsSubject(team.graph, 'From Source Control');
+	// By the command, because the Source Control view would hide the graph, and showing that again always reads it afresh.
+	await window.settings({ 'git.useEditorAsCommitInput': false });
+	await until('VS Code to see the new file', async () => (await sideBarIcon(page, 'Source Control').getAttribute('aria-label'))!.includes('pending'));
+	await window.command('Git: Commit Staged');
+	const input = page.locator('.quick-input-widget:visible .quick-input-box input').first();
+	await until('the question for a message', async () => /message/i.test(await input.getAttribute('placeholder') ?? ''));
+	await input.fill('From VS Code');
+	await page.keyboard.press('Enter');
+	await showsSubject(graph, 'From VS Code');
 });
 
 check('a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view', async () => {

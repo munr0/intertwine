@@ -94,7 +94,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 |-|-|-|
 | Within 1 second of a Git command finishing | Done | `timed-live` "the graph follows every Git command within a second" (11 commands, each measured) |
 | Shell integration first | Done | `timed-live` "the graph follows every Git command within a second" (fast enough that only it can explain it) |
-| Backup: repository events and file watchers | Done | `timed-live` "commands that do not start with git, and other programs, are noticed too", `timed-live` "a commit from the Source Control view shows up" |
+| Backup: repository events and file watchers | Done | `timed-live` "commands that do not start with git, and other programs, are noticed too", `timed-live` "a commit made through VS Code itself shows up" |
 | Background fetch on opening and every few minutes while visible | Done | `ui-fetch` "opening the graph fetches, and leaves FETCH_HEAD alone", `ui-fetch` "opening the graph again fetches again", `ui-fetch` "it fetches again on a timer, and forgets branches that were deleted" |
 | On by default, 5 minutes, with settings for both | Done | `documents` "the settings have the defaults that Part 1 gives", `ui-fetch` "nothing is fetched while the graph is hidden, or when turned off" |
 | Never prompts for credentials | Done over HTTP; SSH only by its options | `ui-fetch` "a remote that wants a password is never asked for one", `logic-cases` "a background fetch never lets SSH, or any helper, ask for something" |
