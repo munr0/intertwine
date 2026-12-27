@@ -29,7 +29,15 @@ async function openFocused(name: ScenarioName, size: { width: number; height: nu
 	}
 	await window.type(process.platform === 'win32' ? "$Global:__VSCodeState.OriginalPrompt = { '> ' }" : "PS1='> '");
 	await window.type('clear');
-	await window.command('Intertwine: Toggle Focus Mode');
+	// Room for whole branch names. The edge of the side bar is what drags it.
+	const { x, width } = (await window.page.locator('.part.sidebar').boundingBox())!;
+	await window.page.mouse.move(x + width, 200);
+	await window.page.mouse.down();
+	await window.page.mouse.move(x + width + 20, 200, { steps: 3 });
+	await window.page.mouse.move(size.width * 0.42, 200, { steps: 8 });
+	await window.page.mouse.up();
+	await window.focusTerminal();
+	await window.page.keyboard.press('Control+Alt+G');
 	// The pointer is still where it clicked, and would leave a tooltip in the picture.
 	await window.leaveGraph();
 	await window.page.mouse.move(5, 5);
@@ -77,8 +85,11 @@ class Pointer {
 		}, [x, y]);
 	}
 
-	/** Glides there like a hand would, slower at both ends. The real one stays behind where it would touch what is below something drawn, or cross the graph, which would never hear that it left. */
-	async to(target: Locator, dx: number, time = 750, real = true): Promise<void> {
+	/**
+	 * Glides there like a hand would, slower at both ends. The real one stays behind: whatever it crosses would never
+	 * hear that it left again, and keep a tooltip open.
+	 */
+	async to(target: Locator, dx: number, time = 750): Promise<void> {
 		const box = (await target.boundingBox())!;
 		const [from, to] = [this.at, { x: box.x + dx, y: box.y + box.height / 2 }];
 		const start = Date.now();
@@ -87,7 +98,6 @@ class Pointer {
 			const eased = t * t * (3 - 2 * t);
 			this.at = { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
 			await this.page.evaluate(({ x, y }) => { document.getElementById('pointer')!.style.transform = `translate(${x}px, ${y}px)`; }, this.at);
-			if (real) await this.page.mouse.move(this.at.x, this.at.y);
 			await sleep(12);
 		}
 	}
@@ -98,7 +108,7 @@ class Pointer {
  * This draws one with the same entries, and the real dropdown does the switch.
  */
 async function pick(page: Page, pointer: Pointer, dropdown: Locator, branch: string): Promise<void> {
-	await pointer.to(dropdown, 40, 700, false);
+	await pointer.to(dropdown, 40, 700);
 	await sleep(200);
 	const box = (await dropdown.boundingBox())!;
 	const names = await dropdown.locator('option').allInnerTexts();
@@ -122,7 +132,7 @@ async function pick(page: Page, pointer: Pointer, dropdown: Locator, branch: str
 	}, { box, names, current });
 	await sleep(450);
 	const entry = page.locator('#list > div').getByText(branch, { exact: true });
-	await pointer.to(entry, 36, 350, false);
+	await pointer.to(entry, 36, 350);
 	await entry.evaluate(element => {
 		for (const other of element.parentElement!.children) (other as HTMLElement).style.background = '';
 		element.style.background = 'var(--vscode-list-activeSelectionBackground)';
@@ -156,7 +166,7 @@ try {
 	await sleep(800);
 	// Only now, or the switch would have to carry it along.
 	writeFileSync(join(dir, 'src', 'remember.ts'), 'export const remember = (days = 14) => days * 86_400;\n');
-	await pointer.to(page.locator('.terminal-wrapper.active'), 260, 600, false);
+	await pointer.to(page.locator('.terminal-wrapper.active'), 260, 600);
 	await type(page, 'git commit -qam "Forget after two weeks"', 1300);
 	// A teammate pushes, and the background fetch brings it in. That runs every few minutes, so this one is given a hand.
 	pushFromTeammate(remote!, 'sam/login-tests', 'Test empty password');
@@ -166,9 +176,9 @@ try {
 	await type(page, 'git rebase -q origin/main', 2400);
 	await type(page, 'git push -q --force-with-lease', 1700);
 	await pointer.to(row('Validate email'), 230);
+	await row('Validate email').hover();
 	await sleep(1600);
-	await page.mouse.down();
-	await page.mouse.up();
+	await row('Validate email').click();
 	await page.locator('.multiDiffEntry').first().waitFor();
 	await sleep(900);
 	// Out of the way of the code, and of the graph.
