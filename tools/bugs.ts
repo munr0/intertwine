@@ -4,7 +4,7 @@ export interface Bug { name: string; file: string; from: string; to: string; par
 
 export const bugs: Bug[] = [
 	// Logic
-	{ name: 'logic: only one of your oldest commits is used to find related branches', file: 'src/core/graph.ts', from: 'containing(git, bottoms(own), signal)', to: 'containing(git, bottoms(own).slice(0, 1), signal)', parts: ['logic'] },
+	{ name: 'logic: only one of your commits is used to find related branches', file: 'src/core/graph.ts', from: 'reach(own, childrenOf(parents))', to: 'reach([...own].slice(0, 1), childrenOf(parents))', parts: ['logic'] },
 	{ name: 'logic: a detached HEAD does not count as local', file: 'src/core/graph.ts', from: "'--not', '--branches', 'HEAD']", to: "'--not', '--branches']", parts: ['logic'] },
 	{ name: 'logic: the local main wins over origin/main', file: 'src/core/graph.ts', from: "'refs/remotes/origin/main', 'refs/heads/main',", to: "'refs/heads/main', 'refs/remotes/origin/main',", parts: ['logic-cases', 'logic'] },
 	{ name: 'logic: one trunk commit too few below the fork', file: 'src/core/graph.ts', from: 'spine.length = Math.min(spine.length, depth + context + 1);', to: 'spine.length = Math.min(spine.length, depth + context);', parts: ['logic'] },
@@ -21,6 +21,7 @@ export const bugs: Bug[] = [
 	{ name: 'picture: unpushed commits look pushed', file: 'src/webview/scene.ts', from: 'local: { solid: 0, faint: 0 }', to: 'local: { solid: 1, faint: 0 }', parts: ['picture-page'] },
 	{ name: 'picture: your own merged commits look like trunk\'s', file: 'src/core/layout.ts', from: "spine.has(commit.hash) ? 'trunk' : 'merged'", to: "'trunk'", parts: ['picture-page'] },
 	{ name: 'picture: a colour is fixed instead of the theme\'s', file: 'src/webview/style.css', from: '\tcolor: var(--vscode-foreground);\n', to: '\tcolor: #ddd;\n', parts: ['picture-page'] },
+	{ name: 'logic: what is remembered of trunk is still used after it moves', file: 'src/core/graph.ts', from: 'const base = [trunk, ...shallow].join();', to: 'const base = shallow.join();', parts: ['logic-cases'] },
 	{ name: 'logic: the remote copy of your branch is hidden once nothing is shared', file: 'src/core/graph.ts', from: ' || ref === counterpart;', to: ';', parts: ['logic-cases'] },
 	{ name: 'logic: a teammate changing your commit looks like an old copy', file: 'src/core/graph.ts', from: 'if (same || copy.committed <= own.committed)', to: 'if (own)', parts: ['logic-cases'] },
 	{ name: 'layout: an old copy that another branch grew from is folded away', file: 'src/core/layout.ts', from: 'remote.has(commit.hash) && isCopy(parent)', to: 'isCopy(parent)', parts: ['picture-layout', 'picture-page'] },

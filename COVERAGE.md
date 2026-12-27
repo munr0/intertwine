@@ -20,6 +20,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Trunk: the setting, else `origin/HEAD`, else `main`, else `master`, `origin/` first | Done | `logic-cases` "trunk setting wins, then origin/HEAD, then main, then master" |
 | The selected branch is the checked-out one | Done | `logic` "random repos match the plain queries", `ui-switcher` "picking a branch checks it out, and the rest of VS Code follows" |
 | Your branch's remote copy, always, and the branches on it | Done | `logic-cases` "the remote copy of your branch is always shown, and no other", `logic` "random repos match the plain queries" |
+| What is remembered between reads never changes the graph | Done | `logic-cases` "what is remembered between reads never changes the graph" |
 | Every merge-base counts, not just one | Done | `logic` "random repos match the plain queries" |
 | Someone branched off earlier, later, or you rebased onto their work | Done | `ui-view` "it shows the entangled branches, and not the unrelated one", `logic-cases` "the remote copy of your branch is always shown, and no other" |
 | Mid-rebase or mid-bisect, the branch it is about and those entangled with it stay | Done | `logic-cases` "operations in progress are recognised", `timed-live` "a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view" |

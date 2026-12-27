@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { quietFetch } from '../../src/core/fetch.ts';
 import { Git } from '../../src/core/git.ts';
 import { matchCommits } from '../../src/core/match.ts';
-import type { GraphCache, GraphOptions } from '../../src/core/graph.ts';
+import { findDirs, readGraph, type GraphCache, type GraphOptions } from '../../src/core/graph.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
 import { git, graphOf, maybeGraph, RepoBuilder, removeTemp, tempDir } from '../repo.ts';
@@ -91,6 +91,32 @@ check('the remote copy of your branch is always shown, and no other', async () =
 	git(dir, 'update-ref', '-d', 'refs/remotes/origin/work');
 	git(dir, 'switch', '-q', '--detach', 'work');
 	equal(await shown(), [undefined, ['origin/main', 'work']], 'none for a detached HEAD');
+});
+
+check('what is remembered between reads never changes the graph', async () => {
+	const dir = folder();
+	const hashes = feature(8, 3, 5).chain('S', 2, 'F2').branch('origin/sam', 'S2').chain('X', 2, 'T7').branch('origin/other', 'X2').build(dir);
+	const repo = new Git(dir);
+	const dirs = (await findDirs(repo))!;
+	const cache = {};
+	const commit = (name: string) => git(dir, 'commit', '-q', '--allow-empty', '-m', name);
+	const steps: [name: string, act: () => unknown][] = [
+		['at first', () => undefined],
+		['a commit', () => commit('One more')],
+		['a branch on yours', () => git(dir, 'branch', 'helper', 'HEAD~1')],
+		['trunk moves on', () => git(dir, 'update-ref', 'refs/remotes/origin/main', git(dir, 'commit-tree', 'origin/main^{tree}', '-p', 'origin/main', '-m', 'Trunk moved'))],
+		['a rebase', () => git(dir, 'rebase', '-q', 'origin/main')],
+		['yours is merged', () => git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1')],
+		['and taken back', () => git(dir, 'update-ref', 'refs/remotes/origin/main', hashes.get('T6')!)],
+		['another branch', () => git(dir, 'switch', '-q', '--detach', 'origin/other')],
+		['a merge of yours', () => git(dir, 'merge', '-q', '--no-ff', '-m', 'Merge', hashes.get('F3')!)],
+		['a branch goes', () => git(dir, 'update-ref', '-d', 'refs/remotes/origin/sam')],
+	];
+	for (const [name, act] of steps) {
+		act();
+		const [kept, fresh] = [await readGraph(repo, dirs, { cache }), await readGraph(repo, dirs)];
+		equal(kept, fresh, name);
+	}
 });
 
 check('older copies of your commits on the remote are recognised, and changes by others are not', async () => {

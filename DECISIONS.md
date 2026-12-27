@@ -109,7 +109,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 46 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 47 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -194,3 +194,12 @@ After the critics' last question, why a rebase hides your own `origin/` branch a
 - **On a slow computer, focus mode could forget a side bar, or undo its own step.** It learns what is open from how the graph changes size, and waited a fixed 0.3 to 0.5 seconds for that. It now also waits until the page has answered twice, so a slow computer gets as long as it needs, up to 3 seconds. `ui-focus` checks that by making the page slow.
 - `verify` downloads both versions of VS Code before it starts any window. Two parts that downloaded the same one at once broke each other.
 - `ui-focus` clicked in the Terminal while the window was still changing, and the keyboard could go elsewhere a moment later. It now lets the window settle first, as a person would. For the same reason, `ui-view` lets a diff load before it opens a menu: a diff that takes the keyboard closes it.
+
+## Performance
+
+Measured on Windows with a made-up repo of 100,000 commits and 3,000 remote branches, without Git's commit-graph file, as after a fresh clone.
+
+- **`git for-each-ref --contains` was the only slow part: 4.7 of 5 seconds, on every update.** It walks the history once for each branch. Now one `rev-list` finds everything that isn't on trunk, for all branches together, and the rest is worked out from that. First read: 0.6 s. After a commit: 0.14 s, because only branches that have moved are walked again until trunk moves.
+- Where your branch leaves trunk is remembered too. That matters when it is thousands of commits behind.
+- What is remembered must never change the answer: `logic-cases` compares each read with a fresh one, through commits, a rebase, and trunk moving both ways.
+- Fine as they were: layout takes about 1 ms and the page keeps 60 frames a second with 500 rows in 100 lanes. After a reload, the graph shows about half a second after VS Code starts the extension, and a large part of that is waiting for its Git extension. Left alone, it runs nothing between fetches, and saving files only makes it check whether any branch has moved.

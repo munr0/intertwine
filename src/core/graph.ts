@@ -21,7 +21,13 @@ export interface GraphOptions {
 	signal?: AbortSignal;
 }
 
-export interface GraphCache { key?: string; graph?: Graph; patches?: PatchIds }
+export interface GraphCache { key?: string; graph?: Graph; patches?: PatchIds; offTrunk?: OffTrunk; walk?: { key: string; found: TrunkWalk } }
+
+/** The parents of every commit that isn't on trunk. Only trunk itself can make that out of date, so it is kept, and added to. */
+interface OffTrunk { base: string; walked: Set<string>; parents: Map<string, string[]> }
+
+/** Trunk's own line from its tip down, and how far down the lowest touched commit is. `side` leads there from commits beside it. */
+interface TrunkWalk { spine: string[]; depth: number; side: string[] }
 
 /** Where Git keeps this repo's files. In a linked worktree, `dir` and `common` differ. */
 export interface GitDirs { root: string; dir: string; common: string }
@@ -66,14 +72,14 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const counterpart = yourBranch && findCounterpart(refs, yourBranch);
 	const mine = [head, ...moving ? [moving.hash] : []];
 	const yours = [...mine, ...counterpart ? [counterpart.hash] : []];
-	// Related branches: any that contain one of the selected branch's own commits. If a branch has one of
-	// those commits it also has the oldest one below it, so only those need testing, all in one process.
-	const own = trunk ? await run(['rev-list', '--parents', ...yours, `^${trunk.hash}`]) : [];
-	const related = new Set(await containing(git, bottoms(own), signal));
+	// Related branches: any that contain one of the selected branch's own commits.
+	const parents = trunk ? await readOffTrunk(git, trunk.hash, [...yours, ...refs.map(ref => ref.hash)], shallow, cache, signal) : new Map<string, string[]>();
+	const own = reach(yours, parents);
+	const related = reach(own, childrenOf(parents));
 	const branches: Branch[] = [];
 	for (const ref of refs) {
 		const isTrunk = ref.full === trunk?.full;
-		const shown = isTrunk || ref.full === headRef || (related.has(ref.full) && !ref.symref)
+		const shown = isTrunk || ref.full === headRef || (related.has(ref.hash) && !ref.symref)
 			|| ref === moving || ref === counterpart;
 		if (shown) branches.push(toBranch(ref));
 	}
@@ -108,8 +114,8 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 			touched = lines.filter(line => line.startsWith('-')).map(line => line.slice(1));
 			total = lines.length - touched.length;
 		}
-		touched.push(...yours.filter(hash => !own.some(line => line.startsWith(hash))));
-		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], trunkContext, limit, signal);
+		touched.push(...yours.filter(hash => !own.has(hash)));
+		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], shallow, trunkContext, limit, cache, signal);
 		commits.push(...line.commits);
 		gaps.push(...line.gaps);
 		const present = new Set(line.commits.map(commit => commit.hash));
@@ -172,17 +178,9 @@ function findCounterpart(refs: Ref[], branch: Ref): Ref | undefined {
 /** Marks the commits on your remote branch that you have in another version, such as from before a rebase. */
 async function markCopies(git: Git, commits: Commit[], yours: string[], remote: string, patches: PatchIds, signal?: AbortSignal): Promise<void> {
 	const byHash = new Map(commits.map(commit => [commit.hash, commit]));
-	const reach = (tips: string[]) => {
-		const found = new Set<Commit>();
-		for (const queue = [...tips]; queue.length;) {
-			const commit = byHash.get(queue.pop()!);
-			if (!commit || found.has(commit)) continue;
-			found.add(commit);
-			queue.push(...commit.parents);
-		}
-		return found;
-	};
-	for (const [from, to] of await matchCommits(git, [...reach([remote])], [...reach(yours)], signal, patches)) {
+	const parents = new Map(commits.map(commit => [commit.hash, commit.parents]));
+	const below = (tips: string[]) => [...reach(tips, parents)].map(hash => byHash.get(hash)!);
+	for (const [from, to] of await matchCommits(git, below([remote]), below(yours), signal, patches)) {
 		const [copy, own] = [byHash.get(from)!, byHash.get(to)!];
 		const same = patches.get(from) && patches.get(from) === patches.get(to);
 		// If theirs is newer and not the same, someone has changed your commit, and that has to be seen.
@@ -201,20 +199,39 @@ function findTrunk(refs: Ref[], setting?: string): Ref | undefined {
 	);
 }
 
-/** From `rev-list --parents`: the commits with no parent in the same list. */
-function bottoms(lines: string[]): string[] {
-	const rows = lines.map(line => line.split(' '));
-	const own = new Set(rows.map(([hash]) => hash));
-	return rows.filter(([, ...parents]) => !parents.some(parent => own.has(parent))).map(([hash]) => hash);
+/**
+ * Asking Git which branches contain a commit walks the history once for each branch, which takes seconds with
+ * thousands of them. This walks it once for all, and after that only for branches that have moved.
+ */
+async function readOffTrunk(git: Git, trunk: string, tips: string[], shallow: string[], cache: GraphCache, signal?: AbortSignal): Promise<OffTrunk['parents']> {
+	const base = [trunk, ...shallow].join();
+	const known = cache.offTrunk?.base === base ? cache.offTrunk : cache.offTrunk = { base, walked: new Set(), parents: new Map() };
+	const moved = [...new Set(tips)].filter(tip => !known.walked.has(tip));
+	if (moved.length) {
+		for (const line of await git.lines(['rev-list', '--parents', '--stdin'], { signal, input: [...moved, `^${trunk}`] })) {
+			const [hash, ...parents] = line.split(' ');
+			known.parents.set(hash, parents);
+		}
+		for (const tip of moved) known.walked.add(tip);
+	}
+	return known.parents;
 }
 
-/** Full names of the branches that contain any of these commits. */
-async function containing(git: Git, hashes: string[], signal?: AbortSignal): Promise<string[]> {
-	const found: string[] = [];
-	// Windows limits a command line to 32,767 characters.
-	for (let i = 0; i < hashes.length; i += 400) {
-		const args = hashes.slice(i, i + 400).flatMap(hash => ['--contains', hash]);
-		found.push(...await git.lines(['for-each-ref', '--format=%(refname)', ...args, 'refs/heads', 'refs/remotes'], { signal }));
+function childrenOf(parents: Map<string, string[]>): Map<string, string[]> {
+	const children = new Map([...parents.keys()].map(hash => [hash, [] as string[]]));
+	for (const [hash, above] of parents) for (const parent of above) children.get(parent)?.push(hash);
+	return children;
+}
+
+/** Everything that `next` leads to from here, as far as it knows. */
+function reach(from: Iterable<string>, next: Map<string, string[]>): Set<string> {
+	const found = new Set<string>();
+	for (const queue = [...from]; queue.length;) {
+		const hash = queue.pop()!;
+		const more = next.get(hash);
+		if (!more || found.has(hash)) continue;
+		found.add(hash);
+		queue.push(...more);
 	}
 	return found;
 }
@@ -247,35 +264,13 @@ function gap(hash: string, parents: string[], trunk: boolean, count?: number): C
  * side branches that were merged into trunk are finished work, and stay hidden like any other branch,
  * unless a shown branch grew from one.
  */
-async function readTrunk(git: Git, tip: string, touched: string[], context: number, limit: number, signal?: AbortSignal):
+async function readTrunk(git: Git, tip: string, touched: string[], shallow: string[], context: number, limit: number, cache: GraphCache, signal?: AbortSignal):
 	Promise<{ commits: Commit[]; gaps: Commit[] }> {
-	const input = [tip, ...touched];
-	let next = new Map<string, string | undefined>();
-	let spine: string[] = [];
-	let depth = 0;
-	let side: string[] = [];
-	// Most branches leave trunk near its tip, so try a short stretch before reading all of it.
-	for (const max of [2000, Infinity]) {
-		const lines = await git.lines(['rev-list', '--first-parent', '--parents', ...max < Infinity ? [`--max-count=${max}`] : [], '--stdin'], { signal, input });
-		next = new Map(lines.map(line => {
-			const [hash, first] = line.split(' ');
-			return [hash, first];
-		}));
-		spine = [];
-		for (let hash: string | undefined = tip; hash && next.has(hash); hash = next.get(hash)) spine.push(hash);
-		const at = new Map(spine.map((hash, i) => [hash, i]));
-		depth = 0;
-		side = [];
-		// Whether every touched commit was followed all the way to trunk's line, or to a first commit.
-		let complete = true;
-		for (const start of touched) {
-			let hash: string | undefined = start;
-			for (; hash && next.has(hash) && !at.has(hash); hash = next.get(hash)) side.push(hash);
-			if (hash && at.has(hash)) depth = Math.max(depth, at.get(hash)!);
-			else if (hash) complete = false;
-		}
-		if (lines.length < max || complete && spine.length > depth + context + 1) break;
-	}
+	// A new commit on your own branch touches trunk where the last one did, and that can be a long way down.
+	const key = [tip, context, ...touched, ...shallow].join();
+	if (cache.walk?.key !== key) cache.walk = { key, found: await walkTrunk(git, tip, touched, context, signal) };
+	const { depth, side } = cache.walk.found;
+	const spine = [...cache.walk.found.spine];
 	const cut = spine[depth + context + 1];
 	spine.length = Math.min(spine.length, depth + context + 1);
 
@@ -293,6 +288,32 @@ async function readTrunk(git: Git, tip: string, touched: string[], context: numb
 	}
 	if (cut) gaps.push(gap(`gap:${cut}`, [], true));
 	return { commits, gaps };
+}
+
+async function walkTrunk(git: Git, tip: string, touched: string[], context: number, signal?: AbortSignal): Promise<TrunkWalk> {
+	// Most branches leave trunk near its tip, so try a short stretch before reading all of it.
+	for (let max = 2000; ; max *= 20) {
+		const lines = await git.lines(['rev-list', '--first-parent', '--parents', `--max-count=${max}`, '--stdin'], { signal, input: [tip, ...touched] });
+		const next = new Map<string, string | undefined>(lines.map(line => {
+			const [hash, first] = line.split(' ');
+			return [hash, first];
+		}));
+		const spine: string[] = [];
+		for (let hash: string | undefined = tip; hash && next.has(hash); hash = next.get(hash)) spine.push(hash);
+		const at = new Map(spine.map((hash, i) => [hash, i]));
+		let depth = 0;
+		const side: string[] = [];
+		// Whether every touched commit was followed all the way to trunk's line, or to a first commit.
+		let complete = true;
+		for (const start of touched) {
+			let hash: string | undefined = start;
+			for (; hash && next.has(hash) && !at.has(hash); hash = next.get(hash)) side.push(hash);
+			if (hash && at.has(hash)) depth = Math.max(depth, at.get(hash)!);
+			else if (hash) complete = false;
+		}
+		// One more than is shown says whether there is anything below. The rest needn't be kept.
+		if (lines.length < max || complete && spine.length > depth + context + 1) return { spine: spine.slice(0, depth + context + 2), depth, side };
+	}
 }
 
 /** Points every parent that isn't loaded at the gap that stands for it, so no line just stops. */
