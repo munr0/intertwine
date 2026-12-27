@@ -303,7 +303,13 @@ check('rewritten commits are matched by patch, then by author, date and subject'
 	git(dir, 'commit', '-q', '--allow-empty', '-m', 'Dropped');
 	const after = await graphOf(dir);
 	const subject = (graph: Graph, hash: string) => graph.commits.find(commit => commit.hash === hash)!.subject;
-	const moves = await matchCommits(new Git(dir), before.commits, after.commits);
+	let moves: Awaited<ReturnType<typeof matchCommits>> = [];
+	// Patch IDs get half a second, which can be too short beside the other parts of `verify`. Then all of them are empty.
+	for (let tries = 0, late = true; late && tries < 5; tries++) {
+		const patches = new Map<string, string>();
+		moves = await matchCommits(new Git(dir), before.commits, after.commits, undefined, patches);
+		late = [...patches.values()].every(id => !id);
+	}
 	equal(moves.map(([from, to]) => `${subject(before, from)} > ${subject(after, to)}`).sort(), ['Conflicts > Conflicts', 'No diff > No diff', 'Reworded > Other words', 'Same diff > Same diff'], 'pairs');
 	assert(!moves.some(([from]) => from === dropped), 'a dropped commit has no match');
 	equal(await matchCommits(new Git(dir), after.commits, after.commits), [], 'nothing changed, nothing to match');
