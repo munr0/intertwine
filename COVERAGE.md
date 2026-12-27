@@ -66,7 +66,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Focus mode also works on a slow computer | Done | `ui-focus` "a slow computer gets the time it needs" |
 | The shortcut works from the Terminal | Done; on Linux only CI can tell | `documents` "every shortcut also works from the Terminal", `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
 | `Cmd+Alt+G` on macOS | Done, never pressed on a Mac | `documents` "the keybindings are the generated ones, each with its macOS form" |
-| Status bar button and command palette | Done | `ui-focus` "the command palette and the status bar button go back to the Explorer, or to the graph if it was open" |
+| Status bar button and command palette | Done | `ui-focus` "the command palette and the status bar button go back to the Explorer, or to the graph if it was open", `ui-focus` "the status bar button closes a terminal that only focus mode has opened" |
 
 ## 6. Branch switcher
 

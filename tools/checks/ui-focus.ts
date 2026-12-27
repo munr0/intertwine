@@ -75,6 +75,26 @@ async function maximize(): Promise<void> {
 	await settled();
 }
 
+// First, while the window has no terminal yet.
+check('the status bar button closes a terminal that only focus mode has opened', async () => {
+	await arrange({ sideBar: 'Explorer', auxiliaryBar: false, panel: '' });
+	const thereAndBack = async (panel: string) => {
+		await presses['status bar']();
+		await shows('focus mode', inFocus);
+		await until('focus in the Terminal', typing);
+		await settled();
+		await presses['status bar']();
+		await shows(`the layout to come back, with the panel: ${panel}`, { sideBar: 'Explorer', panel, editor: true });
+		await settled();
+	};
+	await thereAndBack('');
+	// There is a terminal now, but nobody has used it.
+	await thereAndBack('');
+	await window.type('echo used');
+	await settled();
+	await thereAndBack('Terminal');
+});
+
 check('the keybinding opens focus mode and brings back exactly what was there', async () => {
 	await openFile();
 	for (const [sideBar, auxiliaryBar, panel] of [
@@ -116,6 +136,8 @@ check('focus mode outlives a reload of the window', async () => {
 
 check('the command palette and the status bar button go back to the Explorer, or to the graph if it was open', async () => {
 	await openFile();
+	// So that they leave the terminal open too.
+	await window.type('echo used');
 	for (const [name, press] of Object.entries({ palette: () => window.command('Intertwine: Toggle Focus Mode'), 'status bar': presses['status bar'] })) {
 		// Nothing tells them what is open, so they leave the secondary side bar alone.
 		for (const [sideBar, auxiliaryBar, panel] of [['Explorer', false, 'Terminal'], ['Explorer', true, ''], ['Intertwine', false, 'Problems']] as [string, boolean, string][]) {

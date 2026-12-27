@@ -65,7 +65,7 @@ The graph is there while you use Git, and out of the way when you don't. No open
 - **A quick look:** the icon shows and hides the graph, and nothing else moves.
 - **Running a Git command** in the terminal in use shows the graph if it is hidden, and leaves the keyboard in the terminal (`intertwine.openOnGitCommand`, on by default). Commands in other terminals don't count: they may be a tool's. The graph never closes by itself.
 - **Toggle Focus Mode** fills the window: the graph on the left, the Terminal over everything else with the keyboard in it, and no secondary side bar. Running it again goes back to the layout from before, even after the window was reloaded. If a commit was opened in between, it returns to focus mode first. It never moves the keyboard from the Terminal into a file.
-- Triggers: a keybinding (`Ctrl+Alt+G`, `Cmd+Alt+G` on macOS), a status bar button, and the command palette. The keybinding brings back exactly what was there. The other two can't know that, so they go back to the Explorer, unless the graph was open already, and leave the secondary side bar alone.
+- Triggers: a keybinding (`Ctrl+Alt+G`, `Cmd+Alt+G` on macOS), a status bar button, and the command palette. The keybinding brings back exactly what was there. The other two can't know that, so they go back to the Explorer, unless the graph was open already, and leave the secondary side bar alone. They close the panel if no terminal has been used since it was last known to be closed; otherwise the Terminal stays.
 
 ## 6. Branch switcher
 

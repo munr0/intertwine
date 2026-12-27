@@ -104,7 +104,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 49 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 50 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -208,6 +208,7 @@ The owner found that the graph "steals the terminal tab": the old offer put the 
 - **Focus mode keeps the keyboard in the Terminal.** Before, the graph got it, but the terminal is where you type.
 - **There are 72 keybindings for one shortcut**, one for each way the window can look, because only `when` clauses know that. `tools/keybindings.ts` writes them, and `documents` checks that they are up to date. Known limit: a side bar tab of another extension can't be named there, so the Explorer comes back instead.
 - The old way of working out what is open, by measuring the graph, is gone: in the side bar its size says nothing about the panel. So the status bar button and the palette no longer bring back everything. They go back to the Explorer and leave the secondary side bar as it is.
+- **The status bar button closes the panel again if no terminal was in use.** At first it always left the Terminal open, and it looked as if focus mode had forgotten. What it goes by: there was no terminal at all, or leaving closed the panel and no terminal has been picked or typed in since. Known limits: a terminal that was running but hidden stays open, and one that was only looked at gets closed, as does Problems or Output if no terminal was in use.
 - Known limit: with no editor open, and after using VS Code's own maximize button, the status bar button can turn the panel the wrong way. A second press puts it right.
 - The view's container has a new ID. With the old one, a Terminal that had been moved beside the graph would have come along to the side bar. Now it goes back to its own tab by itself, tried by upgrading a profile in both versions of VS Code.
 - The icon is four commits with crossing lines. The first try, with small filled dots, looked like a close button.

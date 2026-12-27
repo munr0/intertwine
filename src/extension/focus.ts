@@ -24,6 +24,7 @@ const TOGGLE = 'intertwine.toggleFocusMode';
 const remembered = 'before';
 /** What to go back to if nothing says what was there. */
 const usual = 'workbench.view.explorer';
+const CLOSE_PANEL = 'workbench.action.closePanel';
 
 /** Fills the window with the graph and the terminal, and goes back. Never touches editor tabs. */
 export class FocusMode implements vscode.Disposable {
@@ -35,6 +36,8 @@ export class FocusMode implements vscode.Disposable {
 	private before?: Around;
 	/** Something has opened since, and VS Code makes the panel smaller to show it. */
 	private covered = false;
+	/** Leaving closed the panel, and no terminal has been used since. */
+	private panelClosed = false;
 	private busy: Promise<unknown> = Promise.resolve();
 
 	constructor(view: GraphView, state: vscode.Memento) {
@@ -44,32 +47,42 @@ export class FocusMode implements vscode.Disposable {
 		const button = vscode.window.createStatusBarItem('intertwine.focus', vscode.StatusBarAlignment.Left, -1);
 		button.name = 'Intertwine: Toggle Focus Mode';
 		button.text = '$(git-merge) Graph';
-		button.tooltip = 'Toggle Focus Mode: only the graph and the terminal';
+		button.tooltip = `Toggle Focus Mode: only the graph and the terminal\n${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+Alt+G also brings back exactly what was open`;
 		button.command = TOGGLE;
 		button.show();
 		const cover = () => { this.covered = true; };
+		const used = () => { this.panelClosed = false; };
 		this.subscriptions = [
 			button,
 			vscode.commands.registerCommand(TOGGLE, (around?: Around) => this.toggle(around)),
 			vscode.window.tabGroups.onDidChangeTabs(({ opened }) => opened.length && cover()),
 			// Not a change of tabs if it was open already.
 			onDidShowChanges(cover),
+			vscode.window.onDidChangeActiveTerminal(used),
+			// Others can be a tool's, at work on its own.
+			vscode.window.onDidStartTerminalShellExecution(({ terminal }) => terminal === vscode.window.activeTerminal && used()),
 		];
 	}
 
 	/** One at a time, so a double press can't leave things half way. */
-	private toggle(around: Around = {}): Promise<unknown> {
+	private toggle(given?: Around): Promise<unknown> {
 		return this.busy = this.busy.catch(() => undefined).then(() => {
+			const around = given ?? this.guess();
 			const full = this.view.visible && (around.maximized ?? !this.covered);
 			return full && this.before ? this.leave(this.before) : this.enter(around);
 		});
+	}
+
+	/** For a button, which isn't told what is open. If no terminal was in use, the panel was most likely closed. */
+	private guess(): Around {
+		return { sideBar: usual, panel: this.panelClosed || !vscode.window.terminals.length ? CLOSE_PANEL : undefined };
 	}
 
 	private async enter(around: Around): Promise<void> {
 		const { visible } = this.view;
 		// Coming back after opening a commit: still go back to what was there the first time.
 		// If the graph was up already, whatever it is in was too.
-		const before = visible && this.before || { ...around, sideBar: visible ? undefined : around.sideBar ?? usual };
+		const before = visible && this.before || { ...around, sideBar: visible ? undefined : around.sideBar };
 		// Stored before anything changes, in case the window closes or reloads right after.
 		await this.remember(before);
 		// Before the graph, which can have been moved there. Left alone if nothing would open it again.
@@ -90,6 +103,7 @@ export class FocusMode implements vscode.Disposable {
 		// The panel can be smaller already, and the toggle would do the opposite then.
 		if (!before.maximized) await (hasEditors() ? showEditors() : run('workbench.action.toggleMaximizedPanel'));
 		for (const command of [before.sideBar, before.auxiliaryBar, before.panel]) if (command) await run(command);
+		this.panelClosed = before.panel === CLOSE_PANEL;
 		// The next thing typed may be a Git command, so never move the keyboard from a terminal into a file.
 		await (before.panel ? showEditors() : showTerminal());
 	}

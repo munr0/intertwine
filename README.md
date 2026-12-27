@@ -41,7 +41,7 @@ Only the terminal you're using counts, so an AI agent running Git in another one
 
 <img src="media/focus-mode.png" width="1000" alt="Focus mode: the graph on the left, the terminal over the rest of the window">
 
-The **Graph** button in the status bar and **Intertwine: Toggle Focus Mode** in the command palette do the same, but VS Code doesn't tell them what was open. They bring back the Explorer.
+The **Graph** button in the status bar and **Intertwine: Toggle Focus Mode** in the command palette do the same, but VS Code doesn't tell them what was open. They bring back the Explorer, and close the terminal again only if you weren't using one. The shortcut gets it exactly right.
 
 ### Switch branches
 

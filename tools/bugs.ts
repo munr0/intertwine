@@ -50,6 +50,7 @@ export const bugs: Bug[] = [
 	{ name: 'ui: the graph does not notice Git commands in the terminal', file: 'src/extension/triggers.ts', from: 'if (!isGit(execution.commandLine.value)) return;\n				this.now(true);', to: 'return;', parts: ['timed-live'] },
 	{ name: 'ui: the graph only notices Git commands in the terminal', file: 'src/extension/triggers.ts', from: 'const soon = () => this.soon();', to: 'const soon = () => undefined;', parts: ['timed-live', 'ui-repos'] },
 	{ name: 'ui: every step of a rebase is shown', file: 'src/extension/triggers.ts', from: 'this.busy && this.dirs && isMidway(this.dirs.dir)', to: 'false', parts: ['timed-motion', 'timed-live'] },
+	{ name: 'ui: the status bar button leaves open a terminal that only focus mode opened', file: 'src/extension/focus.ts', from: 'this.panelClosed = before.panel === CLOSE_PANEL;', to: '', parts: ['ui-focus'] },
 	{ name: 'ui: a Git command that a tool runs shows the graph', file: 'src/extension/triggers.ts', from: 'if (terminal === vscode.window.activeTerminal) this.typed();', to: 'this.typed();', parts: ['ui-view'] },
 	{ name: 'ui: showing the graph takes the keyboard from the terminal', file: 'src/extension/view.ts', from: 'this.open(true)', to: 'this.open(false)', parts: ['ui-view'] },
 	{ name: 'ui: it stays on the first repo', file: 'src/extension/controller.ts', from: '	private moved(): void {', to: '	private moved(): void {\n		return;', parts: ['ui-repos'] },
