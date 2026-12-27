@@ -85,8 +85,11 @@ export async function until<T>(what: string, check: () => Promise<T> | T, timeou
 	throw new Error(`Timed out waiting for ${what} (last: ${last instanceof Error ? last.message.split('\n')[0] : JSON.stringify(last)})`);
 }
 
+/** The version that the windows of this run have. */
+export const usedVersion = () => process.env.VSCODE_VERSION ?? PINNED;
+
 /** The path of VS Code's own program, downloaded the first time. */
-export async function executable(version = process.env.VSCODE_VERSION ?? PINNED): Promise<string> {
+export async function executable(version = usedVersion()): Promise<string> {
 	return downloadAndUnzipVSCode({ version, cachePath: join(project, '.vscode-test'), reporter: { report: () => undefined, error: console.error } });
 }
 

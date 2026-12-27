@@ -56,31 +56,29 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		this.visibility.fire(view.visible);
 	}
 
-	private focus(): Thenable<unknown> {
-		return vscode.commands.executeCommand(`${GraphView.id}.focus`);
+	/** Also works before the graph has ever been open, when there is no view yet to ask. */
+	private open(preserveFocus: boolean): Thenable<unknown> {
+		return vscode.commands.executeCommand(`${GraphView.id}.focus`, { preserveFocus });
 	}
 
 	/** Shows the graph, and leaves the keyboard where it is. */
-	async reveal(): Promise<void> {
-		// Until it has been open once, there is nothing here to show.
-		if (this.view) this.view.show(true);
-		else await vscode.commands.executeCommand(`${GraphView.id}.focus`, { preserveFocus: true });
+	reveal(): Thenable<unknown> {
+		return this.open(true);
 	}
 
 	/**
-	 * Focuses the graph until it has kept the focus for half a second. A new page can miss it while it loads, and
-	 * whatever else has just opened, such as a diff or a Terminal, can take it a moment later. `loaded` says when
-	 * that is done, if it can be known.
+	 * Focuses the graph until it has kept the focus for half a second. A diff that has just opened can take it a moment
+	 * later, and once more when its files have loaded. `loaded` says when they have.
 	 */
-	async keepFocus(loaded = () => true): Promise<void> {
-		await this.focus();
+	async keepFocus(loaded: () => boolean): Promise<void> {
+		await this.open(false);
 		for (let tries = 0, kept = 0; tries < 8 && (kept < 2 || !loaded()); tries++) {
 			await sleep(250);
 			if (this.focused) {
 				kept++;
 			} else {
 				kept = 0;
-				await this.focus();
+				await this.open(false);
 			}
 		}
 	}

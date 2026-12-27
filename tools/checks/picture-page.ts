@@ -265,7 +265,7 @@ check('a very long message can be read to its end, and never blocks the rows bel
 });
 
 check('ordinary details fit in the side bar, and beside a terminal in a panel', async () => {
-	for (const [width, height] of [[300, 720], [395, 190]]) {
+	await Promise.all([[300, 720], [395, 190]].map(async ([width, height]) => {
 		const { page } = await open('team', { width, height });
 		const cut: string[] = [];
 		for (const row of await page.locator('.row:not(.fold, .gap)').all()) {
@@ -283,7 +283,7 @@ check('ordinary details fit in the side bar, and beside a terminal in a panel', 
 		// A subject, a blank line and two more lines are already a lot for a card in 190 pixels. Only the message gives way.
 		equal(cut.filter(subject => height > 190 || subject !== 'Validate email'), [], 'commits whose details were cut off');
 		await page.close();
-	}
+	}));
 });
 
 check('everything works from the keyboard', async () => {

@@ -1,7 +1,7 @@
 // Focus mode in a real window: every trigger, and what comes back.
 
 import { assert, check, equal } from '../check.ts';
-import { openUi, runUi, steady } from '../ui.ts';
+import { diffLoaded, keyboardIn, openUi, runUi, sideBarIcon, steady } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const { window, window: { page }, commits } = await openUi('team', { show: false });
@@ -49,7 +49,7 @@ const toggles = { sideBar: 'View: Toggle Primary Side Bar Visibility', auxiliary
 async function arrange(wanted: Partial<Omit<Parts, 'editor'>>): Promise<void> {
 	for (const [part, value] of Object.entries(wanted) as [keyof typeof toggles, string | boolean][]) {
 		if ((await parts())[part] === value) continue;
-		if (part === 'sideBar' && value) await page.locator(`.part.activitybar .action-label[aria-label^="${value}"]`).click();
+		if (part === 'sideBar' && value) await sideBarIcon(page, String(value)).click();
 		else await window.command(typeof value === 'string' && value ? commands[value] : toggles[part]);
 		await shows(`${part}: ${value}`, { [part]: value });
 	}
@@ -60,18 +60,18 @@ const presses = {
 	keybinding: () => page.keyboard.press('Control+Alt+G'),
 	'status bar': () => page.locator('.statusbar-item', { hasText: 'Graph' }).click(),
 };
-const typing = () => page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper'));
+const typing = () => keyboardIn(page, '.terminal-wrapper');
 /** On its text: the oldest version leaves a strip above that, where a click does nothing. */
 async function clickTerminal(): Promise<void> {
 	await page.locator('.terminal-wrapper.active .xterm-screen').click({ position: { x: 150, y: 20 } });
 	await until('focus in the Terminal', typing);
 }
 
-const inFile = () => page.evaluate(() => !!document.activeElement?.closest('.part.editor'));
+const inFile = () => keyboardIn(page, '.part.editor');
 /** By its button. In the oldest version, the palette can undo a maximized panel just by opening. */
-async function maximize(maximized: boolean): Promise<void> {
-	await page.locator('.part.panel .title').locator('[aria-label^="Maximize Panel"], [aria-label^="Restore Panel"]').click();
-	await shows(`the panel to be ${maximized ? '' : 'un'}maximized`, { editor: !maximized });
+async function maximize(): Promise<void> {
+	await page.locator('.part.panel .title [aria-label^="Maximize Panel"]').click();
+	await shows('the panel to be maximized', { editor: false });
 	await settled();
 }
 
@@ -136,7 +136,7 @@ check('a panel that was maximized already is left so, and the side bars come bac
 	await openFile();
 	const before = { sideBar: 'Explorer', auxiliaryBar: true, panel: 'Terminal' };
 	await arrange(before);
-	await maximize(true);
+	await maximize();
 	await page.keyboard.press('Control+Alt+G');
 	await shows('focus mode', inFocus);
 	await settled();
@@ -211,8 +211,7 @@ check('opening a commit from focus mode shows the diff, and the next press retur
 		await settled();
 		await (await window.graph()).locator(`.row[data-id="${commits.get('F2')}"]`).click();
 		await shows('the diff above the terminal', { ...inFocus, editor: true });
-		// Until the diff has loaded, VS Code can still shrink the panel to show it.
-		await page.locator('.multiDiffEntry').first().waitFor();
+		await diffLoaded(page);
 		await settled();
 		await press();
 		await shows('focus mode again', inFocus);

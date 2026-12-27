@@ -1,12 +1,12 @@
 // The graph view in a real window: where it is, what it shows, and opening a commit.
 
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { git } from '../repo.ts';
-import { openUi, runUi, showGraph, steady, subjects } from '../ui.ts';
-import { OLDEST, until } from '../vscode.ts';
+import { diffLoaded, keyboardIn, openUi, runUi, showGraph, sideBarIcon, steady, subjects } from '../ui.ts';
+import { until } from '../vscode.ts';
 
 const [team, empty] = await Promise.all([openUi('team'), openUi('empty')]);
 const { window: { page }, commits, window } = team;
@@ -21,7 +21,7 @@ const focusGraph = () => until('keyboard focus in the graph', async () => {
 });
 
 check('the graph has its own tab in the side bar, whose icon shows and hides it', async () => {
-	const icon = page.locator('.part.activitybar .action-label[aria-label^="Intertwine"]');
+	const icon = sideBarIcon(page, 'Intertwine');
 	const [frame, box] = [await (await graph.frameElement()).boundingBox(), await page.locator('.part.sidebar').boundingBox()];
 	assert(frame!.x >= box!.x - 1 && frame!.x + frame!.width <= box!.x + box!.width + 1 && frame!.height > box!.height * 0.8, 'the graph does not fill the side bar');
 	const image = await icon.evaluate(element => getComputedStyle(element).maskImage || getComputedStyle(element).webkitMaskImage);
@@ -84,10 +84,7 @@ check('the commit in the editor is marked in the graph, and its menu copies the 
 	const marked = () => graph.locator('.row.opened').evaluateAll(rows => rows.map(row => row.getAttribute('data-id')));
 	await graph.locator(`.row[data-id="${commits.get('F3')}"]`).click();
 	await until('F3 to be marked', async () => JSON.stringify(await marked()) === JSON.stringify([commits.get('F3')]));
-	// Once it has loaded, the diff takes the keyboard, and that closes a menu. In the oldest version it never does.
-	await page.locator('.multiDiffEntry').first().waitFor();
-	if (process.env.VSCODE_VERSION !== OLDEST) await until('the keyboard in the diff', () => page.evaluate(() => !!document.activeElement?.closest('.part.editor')));
-	await steady('the diff to load', () => page.evaluate(() => [document.title, document.activeElement?.className]));
+	await diffLoaded(page);
 	await graph.locator(`.row[data-id="${commits.get('F2')}"]`).click({ button: 'right' });
 	const item = page.locator('.context-view .action-label', { hasText: 'Copy Commit Hash' });
 	await until('the menu, with only that', async () => JSON.stringify(await page.locator('.context-view .action-label:visible').allInnerTexts()) === '["Copy Commit Hash"]');
@@ -106,7 +103,8 @@ check('the commit in the editor is marked in the graph, and its menu copies the 
 
 check('a Git command in the terminal in use shows the graph, and leaves the keyboard there', async () => {
 	const shown = () => page.locator('.part.activitybar .action-item.checked .action-label[aria-label^="Intertwine"]').count();
-	const explorer = () => page.locator('.part.activitybar .action-label[aria-label^="Explorer"]').click();
+	const explorer = () => sideBarIcon(page, 'Explorer').click();
+	/** Then gives the graph the time to show up anyway. */
 	const type = async (command: string) => {
 		await window.type(command);
 		await sleep(1500);
@@ -114,18 +112,23 @@ check('a Git command in the terminal in use shows the graph, and leaves the keyb
 	await explorer();
 	await type('echo git');
 	assert(!await shown(), 'something that is not a Git command showed the graph');
-	await type('git status -sb');
+	await window.type('git status -sb');
 	await until('the graph', shown);
-	assert(await page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper')), 'the keyboard left the terminal');
+	await sleep(1500);
+	assert(await keyboardIn(page, '.terminal-wrapper'), 'the keyboard left the terminal');
 
 	// One that starts in a terminal nobody is looking at may be a tool's.
-	const wait = process.platform === 'win32' ? 'Start-Sleep 6' : 'sleep 6';
-	const log = join(team.root, 'done.txt');
+	const [go, log] = ['go.txt', 'done.txt'].map(name => join(team.root, name));
 	await explorer();
-	await window.type(wait);
+	await window.type(process.platform === 'win32' ? `while (!(Test-Path "${go}")) { Start-Sleep -Milliseconds 100 }` : `until [ -e "${go}" ]; do sleep 0.1; done`);
 	await window.type(`git status > "${log}"`);
+	const first = await page.locator('.terminal-wrapper.active').elementHandle();
 	await window.command('Terminal: Create New Terminal');
-	await until('the other command', () => existsSync(log), 20_000);
+	await until('the new terminal', () => first!.evaluate(element => !element.classList.contains('active')));
+	await steady('the new terminal to be the one in use', () => page.evaluate(() => [document.activeElement?.className, document.querySelectorAll('.terminal-wrapper').length]));
+	assert(!existsSync(log), 'the other command did not wait');
+	writeFileSync(go, '');
+	await until('the other command', () => existsSync(log));
 	await sleep(1500);
 	assert(!await shown(), 'a Git command in another terminal showed the graph');
 

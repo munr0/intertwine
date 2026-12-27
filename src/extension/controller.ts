@@ -264,7 +264,7 @@ export class Controller implements vscode.Disposable {
 			if (message.type === 'open') {
 				const commit = graph.commits.find(item => item.hash === message.hash);
 				const loaded = commit && await openChanges(this.api, git, dirs.root, commit);
-				if (message.stay) await this.view.keepFocus(loaded);
+				if (loaded && message.stay) await this.view.keepFocus(loaded);
 			} else if (message.type === 'switch') {
 				this.asked = message.id;
 				// A newer pick replaces the ones still waiting.

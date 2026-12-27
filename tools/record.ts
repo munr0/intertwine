@@ -8,8 +8,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright';
 import { git, pushFromTeammate, removeTemp } from './repo.ts';
 import type { ScenarioName } from './scenarios.ts';
-import { openUi, type Ui } from './ui.ts';
-import { project, until } from './vscode.ts';
+import { openUi, showsSubject, type Ui } from './ui.ts';
+import { project } from './vscode.ts';
 
 const media = join(project, 'media');
 /** Single frames, because a video's compression makes still parts flicker, and a GIF would have to store that. */
@@ -46,7 +46,7 @@ async function openFocused(name: ScenarioName, size: { width: number; height: nu
 }
 
 /** Types like a person, so there is time to look. */
-async function type(page: Page, text: string, pause = 1500): Promise<void> {
+async function type(page: Page, text: string, pause: number): Promise<void> {
 	await page.locator('.terminal-wrapper.active .xterm-helper-textarea').first().focus();
 	await page.keyboard.type(text, { delay: 30 });
 	await sleep(250);
@@ -162,7 +162,7 @@ await page.screencast.start({
 try {
 	await sleep(1000);
 	await pick(page, pointer, graph.locator('#branch'), 'login');
-	await until('the other branch', () => row('Remember me checkbox').count());
+	await showsSubject(graph, 'Remember me checkbox');
 	await sleep(800);
 	// Only now, or the switch would have to carry it along.
 	writeFileSync(join(dir, 'src', 'remember.ts'), 'export const remember = (days = 14) => days * 86_400;\n');
@@ -171,7 +171,7 @@ try {
 	// A teammate pushes, and the background fetch brings it in. That runs every few minutes, so this one is given a hand.
 	pushFromTeammate(remote!, 'sam/login-tests', 'Test empty password');
 	git(dir, 'fetch', '-q');
-	await until('the new commit', () => row('Test empty password').count());
+	await showsSubject(graph, 'Test empty password');
 	await sleep(1400);
 	await type(page, 'git rebase -q origin/main', 2400);
 	await type(page, 'git push -q --force-with-lease', 1700);

@@ -59,7 +59,7 @@ export class GraphPage {
 			document.addEventListener('DOMContentLoaded', () => {
 				document.body.className = body;
 				for (const [name, value] of Object.entries(variables)) document.documentElement.style.setProperty(name, value);
-				document.body.style.background = 'var(--vscode-panel-background)';
+				document.body.style.background = 'var(--vscode-sideBar-background)';
 			});
 		}, { body, variables });
 		await page.goto('http://intertwine.test/');

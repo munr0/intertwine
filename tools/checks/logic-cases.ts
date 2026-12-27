@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { quietFetch } from '../../src/core/fetch.ts';
 import { Git } from '../../src/core/git.ts';
 import { matchCommits } from '../../src/core/match.ts';
-import { findDirs, readGraph, type GraphCache, type GraphOptions } from '../../src/core/graph.ts';
+import type { GraphCache, GraphOptions } from '../../src/core/graph.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
 import { git, graphOf, maybeGraph, RepoBuilder, removeTemp, tempDir } from '../repo.ts';
@@ -96,9 +96,7 @@ check('the remote copy of your branch is always shown, and no other', async () =
 check('what is remembered between reads never changes the graph', async () => {
 	const dir = folder();
 	const hashes = feature(8, 3, 5).chain('S', 2, 'F2').branch('origin/sam', 'S2').chain('X', 2, 'T7').branch('origin/other', 'X2').build(dir);
-	const repo = new Git(dir);
-	const dirs = (await findDirs(repo))!;
-	const cache = {};
+	const cache: GraphCache = {};
 	const commit = (name: string) => git(dir, 'commit', '-q', '--allow-empty', '-m', name);
 	const steps: [name: string, act: () => unknown][] = [
 		['at first', () => undefined],
@@ -114,7 +112,7 @@ check('what is remembered between reads never changes the graph', async () => {
 	];
 	for (const [name, act] of steps) {
 		act();
-		const [kept, fresh] = [await readGraph(repo, dirs, { cache }), await readGraph(repo, dirs)];
+		const [kept, fresh] = await Promise.all([graphOf(dir, { cache }), graphOf(dir)]);
 		equal(kept, fresh, name);
 	}
 });

@@ -23,7 +23,6 @@ One line each: what was chosen, and why.
 
 ## Core
 
-- Related branches come from `git for-each-ref --contains <bottom commits>`, not two processes per ref. A branch that has any of your own commits also has the oldest one below it, so the answer is the same. Checked against the plain rule on random repos; 3,000 branches read in about 0.3 s.
 - History that a limit cuts off becomes a `gap` entry in the commit list, and every missing parent points at one, so no line can stop without saying so.
 - Trunk context is counted from the oldest trunk commit that is touched, not strictly the merge-base. After merging trunk into a branch, the merge-base is newer than the fork point, and the fork line would have been cut off. Changed in SPEC section 4.
 - The branch being rebased stays shown during a rebase, because HEAD is detached then and your own commits would vanish until the end. Changed in SPEC section 2.
@@ -63,14 +62,10 @@ One line each: what was chosen, and why.
 
 ## Focus mode
 
-- What is open is passed in by `when` clauses, as SPEC suggests, for menus too: a menu can't pass arguments, so the palette and the view button use hidden variants of the command, all called **Toggle Focus Mode**. The status bar button can't use either, so it measures: closing a side bar makes the graph wider, and maximizing makes it taller.
-- After opening, it asks for the focus until the graph has kept it for half a second. One late retry was not always enough while the page was still loading. After Space on a commit, it goes on until the diff's files have loaded, because VS Code gives them the focus once more.
+- After Space on a commit, the graph asks for the focus until it has kept it for half a second and the diff's files have loaded, because VS Code gives them the focus once more.
 - Known limit: for the second or so that the first diff takes to load, VS Code shrinks the panel again to show it. Going back to focus mode before that takes another press.
-- The panel is also closed again on leaving, if it was closed before, since "reverses each step" should mean that.
-- Opening a commit from focus mode shrinks the panel, because VS Code always shows an opened editor. The next press goes back to the full graph instead of leaving, and leaving still restores the original side bars.
-- The status bar button works out whether it is still in focus mode from the graph's own height, compared with the most it has had. Everything else uses VS Code's `panelMaximized`.
-- The offer to move the Terminal is a bar at the top of the graph, until it is answered. It began as a notification, but VS Code sometimes sends those straight to the bell menu, unseen. **Put the Terminal Beside the Graph** in the palette does it later.
-- `vscode.moveViews` works in 1.151.1 too. If it fails, a message explains **View: Move View** and offers to run it.
+- The panel is also closed again on leaving, if it was closed before, since going back to what was there should mean that.
+- Opening a commit from focus mode shrinks the panel, because VS Code always shows an opened editor. The next press goes back to focus mode instead of leaving, and leaving still restores the layout from before that.
 
 ## Live refresh
 
@@ -109,12 +104,12 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 47 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 49 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
 
-- The workflow runs all of `verify` on Windows and Linux. It has never run, because nothing is pushed. The screenshot part will fail the first time on each new system, by design: fonts differ, so someone has to look at the new pictures and save them. They are uploaded for that.
+- The workflow runs all of `verify` on Windows and Linux. The screenshot part fails the first time on each new system, by design: fonts differ, so someone has to look at the new pictures and save them. They are uploaded for that.
 - `ui-package` is part of `verify`: it packages the extension in a copy of the project, installs the `.vsix` in a clean profile, and uses it there.
 
 ## Critics
@@ -191,7 +186,6 @@ After the critics' last question, why a rebase hides your own `origin/` branch a
 ## From the first runs on CI
 
 - **On Linux, the focus mode shortcut did nothing while the keyboard was in the Terminal**: the shell got the key. VS Code only holds back commands on its own list, so the manifest adds ours to the default of `terminal.integrated.commandsToSkipShell`. On Windows, the terminal ignores `Ctrl+Alt` with a letter, so nothing here could show it. Known limit: someone who has set that list themselves has to add `intertwine.toggleFocusMode` to it.
-- **On a slow computer, focus mode could forget a side bar, or undo its own step.** It learns what is open from how the graph changes size, and waited a fixed 0.3 to 0.5 seconds for that. It now also waits until the page has answered twice, so a slow computer gets as long as it needs, up to 3 seconds. `ui-focus` checks that by making the page slow.
 - `verify` downloads both versions of VS Code before it starts any window. Two parts that downloaded the same one at once broke each other.
 - `ui-focus` clicked in the Terminal while the window was still changing, and the keyboard could go elsewhere a moment later. It now lets the window settle first, as a person would. For the same reason, `ui-view` lets a diff load before it opens a menu: a diff that takes the keyboard closes it.
 
@@ -206,7 +200,7 @@ Measured on Windows with a made-up repo of 100,000 commits and 3,000 remote bran
 
 ## The graph gets its own tab
 
-The owner found that the graph "steals the terminal tab": the old offer put the Terminal under a tab called Intertwine, and without it the two hid each other. The only button started focus mode, which is too much for a quick look. This replaces most of the notes under "Focus mode" above. Five places were tried in real windows:
+The owner found that the graph "steals the terminal tab": the old offer put the Terminal under a tab called Intertwine, and without it the two hid each other. The only button started focus mode, which is too much for a quick look. It replaces measuring the graph to work out what is open, and offering to move the Terminal. Five places were tried in real windows:
 
 - **Its own tab in the side bar** was chosen. It shows about 20 commits instead of 8, leaves the Terminal alone at its full width, and needs nothing undocumented. The cost: the graph and the Explorer take turns, unless you drag one of them elsewhere.
 - Not chosen: inside the Terminal's tab (needs the undocumented `vscode.moveViews`, and makes the terminal narrow), in Source Control (cramped, right above VS Code's own Graph), in the secondary side bar (often taken by chat).
@@ -217,6 +211,6 @@ The owner found that the graph "steals the terminal tab": the old offer put the 
 - Known limit: with no editor open, and after using VS Code's own maximize button, the status bar button can turn the panel the wrong way. A second press puts it right.
 - The view's container has a new ID. With the old one, a Terminal that had been moved beside the graph would have come along to the side bar. Now it goes back to its own tab by itself, tried by upgrading a profile in both versions of VS Code.
 - The icon is four commits with crossing lines. The first try, with small filled dots, looked like a close button.
-- Checks that went with what was removed: the offer (`ui-focus`, and its pictures in `screenshots`), the button in the view's title, and the status bar button bringing back the side bars exactly. `timed-live` now goes back to the graph after a commit from Source Control, because the two share the side bar.
+- Checks that went with what was removed: the offer (`ui-focus`, and its pictures in `screenshots`), the button in the view's title, and the status bar button bringing back the side bars exactly. `timed-live` now commits through VS Code's own command instead of the Source Control view, which would hide the graph. Going back to the graph afterwards proved nothing, because showing it always reads it afresh.
 - The oldest VS Code now also stays maximized over a reload, so `ui-focus` no longer makes an exception for it.
 - `ui-view` opened the commit menu before a new diff had taken the keyboard, which closes the menu. It waited for half a second of quiet, and on CI the diff can take longer. It now waits for the diff to have the keyboard.

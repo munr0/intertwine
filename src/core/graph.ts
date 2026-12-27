@@ -27,7 +27,8 @@ export interface GraphCache { key?: string; graph?: Graph; patches?: PatchIds; o
 interface OffTrunk { base: string; walked: Set<string>; parents: Map<string, string[]> }
 
 /** Trunk's own line from its tip down, and how far down the lowest touched commit is. `side` leads there from commits beside it. */
-interface TrunkWalk { spine: string[]; depth: number; side: string[] }
+/** `cut` is the first commit below the part that is shown, if there is one. */
+interface TrunkWalk { spine: string[]; cut?: string; depth: number; side: string[] }
 
 /** Where Git keeps this repo's files. In a linked worktree, `dir` and `common` differ. */
 export interface GitDirs { root: string; dir: string; common: string }
@@ -73,7 +74,7 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 	const mine = [head, ...moving ? [moving.hash] : []];
 	const yours = [...mine, ...counterpart ? [counterpart.hash] : []];
 	// Related branches: any that contain one of the selected branch's own commits.
-	const parents = trunk ? await readOffTrunk(git, trunk.hash, [...yours, ...refs.map(ref => ref.hash)], shallow, cache, signal) : new Map<string, string[]>();
+	const parents = trunk ? await readOffTrunk(git, trunk.hash, [head, ...refs.map(ref => ref.hash)], shallow, cache, signal) : new Map<string, string[]>();
 	const own = reach(yours, parents);
 	const related = reach(own, childrenOf(parents));
 	const branches: Branch[] = [];
@@ -110,9 +111,9 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		let touched = commits.flatMap(commit => commit.parents).filter(parent => !loaded.has(parent));
 		if (cutOff) {
 			// Some of those are only branch commits that the limit left out. The real ones are further down.
-			const lines = await run(['rev-list', '--boundary', '--stdin'], [...tips, ...notTrunk]);
-			touched = lines.filter(line => line.startsWith('-')).map(line => line.slice(1));
-			total = lines.length - touched.length;
+			const all = reach(tips, parents);
+			touched = [...all].flatMap(hash => parents.get(hash)!).filter(hash => !parents.has(hash));
+			total = all.size;
 		}
 		touched.push(...yours.filter(hash => !own.has(hash)));
 		const line = await readTrunk(git, trunk.hash, [...new Set(touched)], shallow, trunkContext, limit, cache, signal);
@@ -269,10 +270,7 @@ async function readTrunk(git: Git, tip: string, touched: string[], shallow: stri
 	// A new commit on your own branch touches trunk where the last one did, and that can be a long way down.
 	const key = [tip, context, ...touched, ...shallow].join();
 	if (cache.walk?.key !== key) cache.walk = { key, found: await walkTrunk(git, tip, touched, context, signal) };
-	const { depth, side } = cache.walk.found;
-	const spine = [...cache.walk.found.spine];
-	const cut = spine[depth + context + 1];
-	spine.length = Math.min(spine.length, depth + context + 1);
+	const { spine, cut, depth, side } = cache.walk.found;
 
 	// With too many to load, keep the newest and whatever the shown branches touch. The rest become gaps.
 	const wanted = new Set([...spine.slice(0, limit), ...touched, ...side.slice(0, limit), ...spine.slice(depth)]);
@@ -311,8 +309,8 @@ async function walkTrunk(git: Git, tip: string, touched: string[], context: numb
 			if (hash && at.has(hash)) depth = Math.max(depth, at.get(hash)!);
 			else if (hash) complete = false;
 		}
-		// One more than is shown says whether there is anything below. The rest needn't be kept.
-		if (lines.length < max || complete && spine.length > depth + context + 1) return { spine: spine.slice(0, depth + context + 2), depth, side };
+		const end = depth + context + 1;
+		if (lines.length < max || complete && spine.length > end) return { spine: spine.slice(0, end), cut: spine[end], depth, side };
 	}
 }
 

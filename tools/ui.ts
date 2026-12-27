@@ -1,11 +1,11 @@
 // What the checks in a real window share.
 
 import { join } from 'node:path';
-import type { Frame } from 'playwright';
+import type { Frame, Locator, Page } from 'playwright';
 import { run } from './check.ts';
 import { removeTemp } from './repo.ts';
 import { buildScenario, type Scenario, type ScenarioName } from './scenarios.ts';
-import { PINNED, project, until, Window, type LaunchOptions } from './vscode.ts';
+import { OLDEST, project, until, usedVersion, Window, type LaunchOptions } from './vscode.ts';
 
 export interface Ui extends Scenario { window: Window; graph: Frame }
 
@@ -19,7 +19,6 @@ export async function openUi(name: ScenarioName, options: Partial<LaunchOptions>
 	const window = await Window.launch({ open: scenario.dir, size: { width: 1400, height: 900 }, ...launch });
 	opened.push({ window, scenario, name: `${name}-${opened.length + 1}` });
 	if (!show) return { ...scenario, window, graph: undefined! };
-	await showGraph(window);
 	if (terminal) await window.focusTerminal();
 	return { ...scenario, window, graph: await showGraph(window) };
 }
@@ -44,6 +43,23 @@ export async function steady(what: string, look: () => Promise<unknown>): Promis
 	});
 }
 
+/** Whether the keyboard is in a part of the window, given as a selector. */
+export function keyboardIn(page: Page, part: '.terminal-wrapper' | '.part.editor'): Promise<boolean> {
+	return page.evaluate(part => !!document.activeElement?.closest(part), part);
+}
+
+export function sideBarIcon(page: Page, name: string): Locator {
+	return page.locator(`.part.activitybar .action-label[aria-label^="${name}"]`);
+}
+
+/** Waits until a commit's diff is done opening. Until then, it can still take the keyboard, close a menu, or shrink the panel. */
+export async function diffLoaded(page: Page): Promise<void> {
+	await page.locator('.multiDiffEntry').first().waitFor();
+	// The oldest version leaves the keyboard where it was.
+	if (usedVersion() !== OLDEST) await until('the keyboard in the diff', () => keyboardIn(page, '.part.editor'));
+	await steady('the diff to load', () => page.evaluate(() => [document.title, document.activeElement?.className]));
+}
+
 export function subjects(graph: Frame): Promise<string[]> {
 	return graph.locator('.row:not(.leaving) .subject').allInnerTexts();
 }
@@ -64,7 +80,7 @@ export async function runUi(cleanup?: () => void): Promise<never> {
 		},
 		async check => {
 			for (const { window, name } of opened) {
-				const file = join(project, '.tmp', 'failures', `${check.replace(/\W+/g, '-').slice(0, 60)}-${name}-${process.env.VSCODE_VERSION ?? PINNED}.png`);
+				const file = join(project, '.tmp', 'failures', `${check.replace(/\W+/g, '-').slice(0, 60)}-${name}-${usedVersion()}.png`);
 				await window.screenshot(file).catch(() => undefined);
 				console.log(`    see ${file}`);
 				await window.command('Notifications: Show Notifications').catch(() => undefined);

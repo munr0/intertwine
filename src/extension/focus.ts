@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { onDidShowChanges } from './diff.ts';
 import type { GraphView } from './view.ts';
 
 /**
@@ -51,7 +52,8 @@ export class FocusMode implements vscode.Disposable {
 			button,
 			vscode.commands.registerCommand(TOGGLE, (around?: Around) => this.toggle(around)),
 			vscode.window.tabGroups.onDidChangeTabs(({ opened }) => opened.length && cover()),
-			view.onMessage(({ type }) => type === 'open' && cover()),
+			// Not a change of tabs if it was open already.
+			onDidShowChanges(cover),
 		];
 	}
 
@@ -59,7 +61,7 @@ export class FocusMode implements vscode.Disposable {
 	private toggle(around: Around = {}): Promise<unknown> {
 		return this.busy = this.busy.catch(() => undefined).then(() => {
 			const full = this.view.visible && (around.maximized ?? !this.covered);
-			return full && this.before ? this.leave(this.before, around) : this.enter(around);
+			return full && this.before ? this.leave(this.before) : this.enter(around);
 		});
 	}
 
@@ -71,7 +73,7 @@ export class FocusMode implements vscode.Disposable {
 		// Stored before anything changes, in case the window closes or reloads right after.
 		await this.remember(before);
 		// Before the graph, which can have been moved there. Left alone if nothing would open it again.
-		if (around.auxiliaryBar === 'workbench.action.focusAuxiliaryBar') await run('workbench.action.closeAuxiliaryBar');
+		if (around.auxiliaryBar) await run('workbench.action.closeAuxiliaryBar');
 		await this.view.reveal();
 		await showTerminal();
 		if (!around.maximized) {
@@ -83,10 +85,10 @@ export class FocusMode implements vscode.Disposable {
 		this.covered = false;
 	}
 
-	private async leave(before: Around, now: Around): Promise<void> {
+	private async leave(before: Around): Promise<void> {
 		await this.remember(undefined);
-		// Nothing tells a button whether the panel is still maximized, and the toggle would do the opposite if not.
-		if (!before.maximized) await (now.maximized === undefined && hasEditors() ? showEditors() : run('workbench.action.toggleMaximizedPanel'));
+		// The panel can be smaller already, and the toggle would do the opposite then.
+		if (!before.maximized) await (hasEditors() ? showEditors() : run('workbench.action.toggleMaximizedPanel'));
 		for (const command of [before.sideBar, before.auxiliaryBar, before.panel]) if (command) await run(command);
 		// The next thing typed may be a Git command, so never move the keyboard from a terminal into a file.
 		await (before.panel ? showEditors() : showTerminal());

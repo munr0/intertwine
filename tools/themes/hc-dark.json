@@ -5,7 +5,6 @@
 		"--vscode-button-border": "#6fc3df",
 		"--vscode-button-foreground": "#ffffff",
 		"--vscode-button-hoverBackground": "#000000",
-		"--vscode-button-secondaryForeground": "#ffffff",
 		"--vscode-charts-blue": "#59a4f9",
 		"--vscode-charts-green": "#89d185",
 		"--vscode-charts-orange": "#ab5a00",
@@ -30,7 +29,7 @@
 		"--vscode-font-weight": "normal",
 		"--vscode-foreground": "#ffffff",
 		"--vscode-list-hoverBackground": "rgba(255, 255, 255, 0.1)",
-		"--vscode-panel-background": "#000000",
+		"--vscode-sideBar-background": "#000000",
 		"--vscode-textLink-foreground": "#21a6ff"
 	}
 }
