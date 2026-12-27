@@ -47,6 +47,9 @@ export class Controller implements vscode.Disposable {
 		restart => this.refresh(restart),
 		// If they could reach the remote, so may the next background fetch.
 		command => /\b(fetch|pull|push)\b/.test(command) && this.fetcher.retry(),
+		() => {
+			if (!this.view.visible && vscode.workspace.getConfiguration('intertwine').get<boolean>('openOnGitCommand')) void this.view.reveal();
+		},
 	);
 	private readonly fetcher = new Fetcher(() => this.refresh(), () => this.triggers.busy);
 	private readonly subscriptions: vscode.Disposable[] = [];

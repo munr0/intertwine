@@ -39,41 +39,6 @@
         "category": "Intertwine"
       },
       {
-        "command": "intertwine.toggleFocusMode.neither",
-        "title": "Toggle Focus Mode",
-        "category": "Intertwine",
-        "icon": "$(target)"
-      },
-      {
-        "command": "intertwine.toggleFocusMode.sideBar",
-        "title": "Toggle Focus Mode",
-        "category": "Intertwine",
-        "icon": "$(target)"
-      },
-      {
-        "command": "intertwine.toggleFocusMode.auxiliaryBar",
-        "title": "Toggle Focus Mode",
-        "category": "Intertwine",
-        "icon": "$(target)"
-      },
-      {
-        "command": "intertwine.toggleFocusMode.both",
-        "title": "Toggle Focus Mode",
-        "category": "Intertwine",
-        "icon": "$(target)"
-      },
-      {
-        "command": "intertwine.toggleFocusMode.maximized",
-        "title": "Toggle Focus Mode",
-        "category": "Intertwine",
-        "icon": "$(target)"
-      },
-      {
-        "command": "intertwine.moveTerminal",
-        "title": "Put the Terminal Beside the Graph",
-        "category": "Intertwine"
-      },
-      {
         "command": "intertwine.copyHash",
         "title": "Copy Commit Hash",
         "category": "Intertwine"
@@ -85,50 +50,21 @@
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": true,
-          "auxiliaryBar": true,
-          "panel": true,
-          "maximized": false,
-          "typing": false
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
         },
-        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
+        "when": "!sideBarVisible && !auxiliaryBarVisible && !panelVisible"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": true,
-          "auxiliaryBar": false,
-          "panel": true,
-          "maximized": false,
-          "typing": false
-        },
-        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized"
-      },
-      {
-        "command": "intertwine.toggleFocusMode",
-        "key": "ctrl+alt+g",
-        "mac": "cmd+alt+g",
-        "args": {
-          "sideBar": false,
-          "auxiliaryBar": true,
-          "panel": true,
-          "maximized": false,
-          "typing": false
-        },
-        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
-      },
-      {
-        "command": "intertwine.toggleFocusMode",
-        "key": "ctrl+alt+g",
-        "mac": "cmd+alt+g",
-        "args": {
-          "sideBar": false,
-          "auxiliaryBar": false,
-          "panel": true,
-          "maximized": false,
-          "typing": false
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": false
         },
         "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized"
       },
@@ -137,182 +73,824 @@
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": true,
-          "auxiliaryBar": true,
-          "panel": false,
-          "maximized": false,
-          "typing": false
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
         },
-        "when": "sideBarVisible && auxiliaryBarVisible && !panelVisible && !panelMaximized"
+        "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": true,
-          "auxiliaryBar": false,
-          "panel": false,
-          "maximized": false,
-          "typing": false
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
         },
-        "when": "sideBarVisible && !auxiliaryBarVisible && !panelVisible && !panelMaximized"
+        "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": false,
-          "auxiliaryBar": true,
-          "panel": false,
-          "maximized": false,
-          "typing": false
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
         },
-        "when": "!sideBarVisible && auxiliaryBarVisible && !panelVisible && !panelMaximized"
+        "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": false,
-          "auxiliaryBar": false,
-          "panel": false,
-          "maximized": false,
-          "typing": false
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": true
         },
-        "when": "!sideBarVisible && !auxiliaryBarVisible && !panelVisible && !panelMaximized"
+        "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && panelMaximized"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "maximized": true,
-          "typing": false
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
         },
-        "when": "panelMaximized"
+        "when": "!sideBarVisible && auxiliaryBarVisible && !panelVisible"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": true,
-          "auxiliaryBar": true,
-          "panel": true,
-          "maximized": false,
-          "typing": true
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": false
         },
-        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": true,
-          "auxiliaryBar": false,
-          "panel": true,
-          "maximized": false,
-          "typing": true
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
         },
-        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": false,
-          "auxiliaryBar": true,
-          "panel": true,
-          "maximized": false,
-          "typing": true
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
         },
-        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "sideBar": false,
-          "auxiliaryBar": false,
-          "panel": true,
-          "maximized": false,
-          "typing": true
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
         },
-        "when": "!sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && terminalFocus"
+        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
       },
       {
         "command": "intertwine.toggleFocusMode",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
         "args": {
-          "maximized": true,
-          "typing": true
+          "sideBar": "workbench.action.closeSidebar",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": true
         },
-        "when": "panelMaximized && terminalFocus"
+        "when": "!sideBarVisible && auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && !auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.explorer",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && !auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && !auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && !auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.search",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.search' && auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && !auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && !auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && !auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.scm",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.scm' && auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && !auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && !auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && !auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.debug",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.debug' && auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && !auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && !auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && !auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.closeAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && !auxiliaryBarVisible && panelVisible && panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.action.closePanel",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && auxiliaryBarVisible && !panelVisible"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && auxiliaryBarVisible && panelVisible && !panelMaximized"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.markers.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.markers'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.output.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.output'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "panel": "workbench.panel.repl.view.focus",
+          "maximized": false
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && auxiliaryBarVisible && panelVisible && !panelMaximized && activePanel == 'workbench.panel.repl'"
+      },
+      {
+        "command": "intertwine.toggleFocusMode",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "args": {
+          "sideBar": "workbench.view.extensions",
+          "auxiliaryBar": "workbench.action.focusAuxiliaryBar",
+          "maximized": true
+        },
+        "when": "sideBarVisible && activeViewlet == 'workbench.view.extensions' && auxiliaryBarVisible && panelVisible && panelMaximized"
       }
     ],
     "menus": {
       "commandPalette": [
         {
-          "command": "intertwine.toggleFocusMode",
-          "when": "false"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.neither",
-          "when": "!sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.sideBar",
-          "when": "sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.auxiliaryBar",
-          "when": "!sideBarVisible && auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.both",
-          "when": "sideBarVisible && auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.maximized",
-          "when": "panelMaximized"
-        },
-        {
           "command": "intertwine.copyHash",
           "when": "false"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "intertwine.toggleFocusMode.neither",
-          "group": "navigation",
-          "when": "view == intertwine.graph && !sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.sideBar",
-          "group": "navigation",
-          "when": "view == intertwine.graph && sideBarVisible && !auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.auxiliaryBar",
-          "group": "navigation",
-          "when": "view == intertwine.graph && !sideBarVisible && auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.both",
-          "group": "navigation",
-          "when": "view == intertwine.graph && sideBarVisible && auxiliaryBarVisible && !panelMaximized"
-        },
-        {
-          "command": "intertwine.toggleFocusMode.maximized",
-          "group": "navigation",
-          "when": "view == intertwine.graph && panelMaximized"
         }
       ],
       "webview/context": [
@@ -323,20 +901,21 @@
       ]
     },
     "viewsContainers": {
-      "panel": [
+      "activitybar": [
         {
-          "id": "intertwine",
+          "id": "intertwine-graph",
           "title": "Intertwine",
-          "icon": "$(git-merge)"
+          "icon": "media/icon.svg"
         }
       ]
     },
     "views": {
-      "intertwine": [
+      "intertwine-graph": [
         {
           "type": "webview",
           "id": "intertwine.graph",
-          "name": "Graph"
+          "name": "Graph",
+          "icon": "media/icon.svg"
         }
       ]
     },
@@ -356,6 +935,12 @@
           "maximum": 200,
           "scope": "resource",
           "description": "How many trunk commits to show below the oldest one that your branches touch."
+        },
+        "intertwine.openOnGitCommand": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show the graph when you run a Git command in the terminal, if it is hidden. The keyboard stays in the terminal."
         },
         "intertwine.autoFetch": {
           "type": "boolean",

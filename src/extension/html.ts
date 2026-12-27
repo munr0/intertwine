@@ -18,11 +18,6 @@ export function pageHtml(source: { script: string; style: string; csp: string; n
 			<button id="elsewhere" class="link"></button>
 			<span id="stale" role="status"></span>
 		</header>
-		<div id="offer" hidden>
-			<span>Put the Terminal beside the graph, to see it react as you type?</span>
-			<button id="move">Move Terminal</button>
-			<button id="stay" class="secondary">Not now</button>
-		</div>
 		<div id="empty" hidden>
 			<p id="reason"></p>
 			<button id="open">Open Repo</button>

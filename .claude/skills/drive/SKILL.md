@@ -42,4 +42,6 @@ For anything longer than a few steps, write a script with the same building bloc
 - CDP hands each mouse move straight to the frame under it. When the pointer leaves the graph for the rest of the window, the graph never hears about it, so hover states look stuck. A real mouse does send the event. Use `Window.leaveGraph()`.
 - `locator.focus()` inside the graph doesn't move VS Code's own focus, so keys still go elsewhere. Run "Intertwine: Focus on Graph View", or click, first.
 - VS Code 1.151 opens the secondary sidebar by default.
+- The graph shares the side bar with the Explorer and Source Control. Showing one of those destroys the graph's page, so look for it again with `showGraph()` afterwards.
+- The keybindings in `package.json` are generated. Change `tools/keybindings.ts`, then run it.
 - Browsers for headless checks live in `.vscode-test/browsers`, not in the shared Playwright folder: `playwright install` deletes browsers there that belong to other projects.

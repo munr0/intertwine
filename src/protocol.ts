@@ -92,21 +92,11 @@ export type ToWebview =
 	/** Shown instead of a graph. `open` is a repo that could be opened. */
 	| { type: 'empty'; text: string; open?: string }
 	/** The commit whose changes can be seen in the editor, if there is one. */
-	| { type: 'opened'; hash?: string }
-	/** Ask whether to put the Terminal beside the graph. */
-	| { type: 'offer' }
-	/** Ask for a sign of life, once the page has drawn whatever came before. */
-	| { type: 'ping'; id: number };
+	| { type: 'opened'; hash?: string };
 
 /** Sent by the webview. */
 export type FromWebview =
 	| { type: 'ready' }
-	/** The answer to the offer. */
-	| { type: 'terminal'; move: boolean }
-	/** The size of the view, whenever it changes. `share` is how much of the window's height it has, from 0 to 1. */
-	| { type: 'size'; width: number; height: number; share: number }
-	/** The answer to a `ping`. */
-	| { type: 'pong'; id: number }
 	/** The keyboard came to the graph, or left it. */
 	| { type: 'focus'; here: boolean }
 	/** Open the repo that the last message named, in VS Code. */

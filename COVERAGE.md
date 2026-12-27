@@ -9,7 +9,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 | Requirement | Status | Proof |
 |-|-|-|
 | A live graph of only the entangled branches | Done | `ui-view` "it shows the entangled branches, and not the unrelated one", `timed-live` "the graph follows every Git command within a second" |
-| Works beside a Git terminal | Done | `ui-focus` "the first time, it offers to put the Terminal beside the graph, and changes nothing until then" |
+| Works beside a Git terminal | Done | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there" |
 | Plain Git only, and the graph changes nothing by itself | Done | The only Git commands that write are `checkout` and `stash` after a pick, and the background fetch: `ui-switcher` "Cancel leaves everything as it was", `ui-fetch` "opening the graph fetches, and leaves FETCH_HEAD alone" |
 
 ## 2. Which branches are shown
@@ -56,17 +56,17 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 
 | Requirement | Status | Proof |
 |-|-|-|
-| A webview view in the bottom panel, beside the Terminal | Done | `ui-view` "the graph is a view in the bottom panel" |
-| Focus mode focuses the graph, hides both side bars, maximizes; again reverses each step; tabs are untouched | Done | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there" |
+| Its own tab in the side bar, with its own icon that shows and hides it | Done | `ui-view` "the graph has its own tab in the side bar, whose icon shows and hides it" |
+| A Git command in the terminal in use shows it, with a setting, and leaves the keyboard there | Done | `ui-view` "a Git command in the terminal in use shows the graph, and leaves the keyboard there" |
+| Focus mode is the graph and the Terminal; again goes back to what was there; tabs are untouched | Done, except for the side bar tabs of other extensions | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there", `ui-focus` "a panel that was maximized already is left so, and the side bars come back" |
 | It still does after the window was reloaded | Done | `ui-focus` "focus mode outlives a reload of the window" |
-| It works out what was open whatever started it, and leaves a maximized panel so | Done | `ui-focus` "the command palette, the view button and the status bar button do the same", `ui-focus` "a panel that was maximized already is left so, and the side bars come back" |
+| After opening a commit, it returns to focus mode first | Done | `ui-focus` "opening a commit from focus mode shows the diff, and the next press returns to focus mode" |
 | It never moves the keyboard from the Terminal into a file | Done | `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
 | `Ctrl+Alt+G` | Done | `ui-focus` "the keybinding opens focus mode and brings back exactly what was there" |
 | Focus mode also works on a slow computer | Done | `ui-focus` "a slow computer gets the time it needs" |
 | The shortcut works from the Terminal | Done; on Linux only CI can tell | `documents` "every shortcut also works from the Terminal", `ui-focus` "leaving never moves the keyboard from the Terminal into a file" |
-| `Cmd+Alt+G` on macOS | Done, never pressed on a Mac | `documents` "every keybinding has its macOS form" |
-| Status bar button, title bar button, command palette | Done | `ui-focus` "the command palette, the view button and the status bar button do the same" |
-| Offers once to move the Terminal, and never moves anything without a yes | Done | `ui-focus` "the first time, it offers to put the Terminal beside the graph, and changes nothing until then", `ui-focus` "the offer is made only once", `ui-focus` "saying no to the offer leaves the layout alone, and the command still works later" |
+| `Cmd+Alt+G` on macOS | Done, never pressed on a Mac | `documents` "the keybindings are the generated ones, each with its macOS form" |
+| Status bar button and command palette | Done | `ui-focus` "the command palette and the status bar button go back to the Explorer, or to the graph if it was open" |
 
 ## 6. Branch switcher
 
@@ -83,7 +83,7 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 |-|-|-|
 | Clicking opens the multi-file diff | Done | `ui-view` "clicking a commit opens its changes in the multi-file diff" |
 | Enter does too, and Space does without leaving the graph | Done | `ui-view` "the arrow keys and Enter work as soon as the view has focus", `ui-view` "Space opens a commit and leaves the keyboard in the graph" |
-| Hovering shows hash, author, date and full message; only a long message is cut | Done | `picture-page` "ordinary details fit beside a terminal in a panel of the usual size", `picture-page` "hovering shows the details, and they never stay behind", `ui-view` "hovering shows the details in a real window" |
+| Hovering shows hash, author, date and full message; only a long message is cut | Done | `picture-page` "ordinary details fit in the side bar, and beside a terminal in a panel", `picture-page` "hovering shows the details, and they never stay behind", `ui-view` "hovering shows the details in a real window" |
 | The commit whose changes are in view is marked, and a hash can be copied | Done; the copying itself only runs in CI, to leave your clipboard alone | `ui-view` "the commit in the editor is marked in the graph, and its menu copies the hash", `picture-page` "the commit whose changes are open is marked, and its hash can be copied" |
 | Details go away after a click and never get stuck | Done | `picture-page` "hovering shows the details, and they never stay behind", `picture-page` "a very long message can be read to its end, and never blocks the rows below", `picture-page` "rows that move under a pointer that is still do not open details" |
 | Everything works from the keyboard | Done | `picture-page` "everything works from the keyboard", `ui-view` "the arrow keys and Enter work as soon as the view has focus" |
@@ -142,6 +142,5 @@ Nothing is "not done". Where something is done but only partly proven, the statu
 
 ## Not proven
 
-- **Linux and macOS.** Everything here ran on Windows, with PowerShell. The CI workflow covers Windows and Linux, but has never run, because nothing is pushed.
+- **macOS.** Everything here ran on Windows, with PowerShell, and in CI also on Linux. Nothing was tried on a Mac.
 - **SSH that asks for a passphrase or a new host key.** The checks show that Git is told never to ask (`BatchMode=yes`), and that an HTTP remote that wants a password is never asked for one. No real SSH server was tried.
-- **`vscode.moveViews` failing.** It is undocumented, so there is a fallback: a message that explains **View: Move View** and offers to run it. It worked in both versions tried, so the fallback has only been read, not seen.

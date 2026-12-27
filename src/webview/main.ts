@@ -65,25 +65,9 @@ function showStale(stale: Stale | undefined): void {
 	byId('stale').title = stale ? `Remote branches may be out of date.\n${stale.reason}` : '';
 }
 
-for (const [id, move] of [['move', true], ['stay', false]] as const) {
-	byId(id).addEventListener('click', () => {
-		byId('offer').hidden = true;
-		vscode.postMessage({ type: 'terminal', move });
-	});
-}
-
 for (const id of ['elsewhere', 'open']) byId(id).addEventListener('click', () => vscode.postMessage({ type: 'open-repo' }));
 
 window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
-	if (data.type === 'offer') {
-		byId('offer').hidden = false;
-		return;
-	}
-	if (data.type === 'ping') {
-		// The first frame can still be from before a change of size.
-		requestAnimationFrame(() => requestAnimationFrame(() => vscode.postMessage({ type: 'pong', id: data.id })));
-		return;
-	}
 	if (data.type === 'opened') {
 		scene.markOpened(data.hash);
 		return;
@@ -119,9 +103,6 @@ function noTrunk({ badTrunk }: Graph): [note: string, more: string] {
 	];
 }
 
-const tellSize = () => vscode.postMessage({ type: 'size', width: innerWidth, height: innerHeight, share: innerHeight / outerHeight });
-window.addEventListener('resize', tellSize);
-tellSize();
 for (const [event, here] of [['focus', true], ['blur', false]] as const) window.addEventListener(event, () => vscode.postMessage({ type: 'focus', here }));
 if (document.hasFocus()) vscode.postMessage({ type: 'focus', here: true });
 vscode.postMessage({ type: 'ready' });

@@ -20,16 +20,7 @@ export async function openUi(name: ScenarioName, options: Partial<LaunchOptions>
 	opened.push({ window, scenario, name: `${name}-${opened.length + 1}` });
 	if (!show) return { ...scenario, window, graph: undefined! };
 	await showGraph(window);
-	// Beside the graph, because a terminal in another panel tab would hide it.
-	if (terminal) {
-		await (await window.graph()).getByRole('button', { name: 'Move Terminal' }).click();
-		const home = window.page.locator('.part.panel .composite-bar .action-label', { hasText: 'Terminal' });
-		await until('the Terminal to move', async () => !await home.count());
-		// It usually opens a terminal by itself. Asking for one too soon would make a second.
-		await window.page.locator('.terminal-wrapper.active').first().waitFor({ timeout: 3000 }).catch(() => undefined);
-		await window.focusTerminal();
-	}
-	// The page can be made anew when views move, so look for it again.
+	if (terminal) await window.focusTerminal();
 	return { ...scenario, window, graph: await showGraph(window) };
 }
 

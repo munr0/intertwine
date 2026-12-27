@@ -12,6 +12,7 @@ const isGit = (command: string) => /^\s*(&\s*)?(["']?)([^"'\s]*[\\/])?git(\.exe)
 export class Triggers implements vscode.Disposable {
 	private readonly refresh: (restart: boolean) => void;
 	private readonly ran: (command: string) => void;
+	private readonly typed: () => void;
 	private readonly subscriptions: vscode.Disposable[];
 	private watchers: vscode.Disposable[] = [];
 	private readonly running = new Map<vscode.Terminal, vscode.TerminalShellExecution>();
@@ -20,13 +21,17 @@ export class Triggers implements vscode.Disposable {
 	/** When the oldest change that is still waiting came in. */
 	private waiting = 0;
 
-	/** `ran` hears of each `git` command that worked. */
-	constructor(refresh: (restart: boolean) => void, ran: (command: string) => void) {
+	/** `ran` hears of each `git` command that worked, and `typed` of each that starts in the terminal in use. */
+	constructor(refresh: (restart: boolean) => void, ran: (command: string) => void, typed: () => void) {
 		this.refresh = refresh;
 		this.ran = ran;
+		this.typed = typed;
 		this.subscriptions = [
 			vscode.window.onDidStartTerminalShellExecution(({ terminal, execution }) => {
-				if (isGit(execution.commandLine.value)) this.running.set(terminal, execution);
+				if (!isGit(execution.commandLine.value)) return;
+				this.running.set(terminal, execution);
+				// Others can be a tool's, at work on its own.
+				if (terminal === vscode.window.activeTerminal) this.typed();
 			}),
 			vscode.window.onDidEndTerminalShellExecution(({ terminal, execution, exitCode }) => {
 				// This can come after the next command has started.

@@ -212,12 +212,14 @@ check('hovering shows the details, and they never stay behind', async () => {
 });
 
 check('rows that move under a pointer that is still do not open details', async () => {
-	const { graphPage, page } = await open('team');
-	await graphPage.send({ type: 'offer' });
-	await page.locator('#stay').click();
+	const { graph, hash, graphPage, page } = await open('team');
+	await page.locator(`.row[data-id="${hash('F2')}"]`).hover();
+	await page.locator('#details').waitFor();
+	// A branch above it goes away, so everything below that moves up.
+	await graphPage.show({ ...graph, commits: graph.commits.filter(commit => commit.hash !== hash('P1')), branches: graph.branches.filter(branch => branch.name !== 'login-wide') });
 	await page.waitForTimeout(600);
-	assert(await page.locator('#details').isHidden(), 'saying no to the offer opened the details of whatever came up under the pointer');
-	const { x, y } = (await page.locator('.row').nth(1).boundingBox())!;
+	assert(await page.locator('#details').isHidden(), 'an update opened the details of whatever came up under the pointer');
+	const { x, y } = (await page.locator('.row:not(.leaving)').nth(1).boundingBox())!;
 	await page.mouse.move(x + 200, y + 10);
 	await page.locator('#details').waitFor();
 	await page.close();
@@ -262,24 +264,26 @@ check('a very long message can be read to its end, and never blocks the rows bel
 	await page.close();
 });
 
-check('ordinary details fit beside a terminal in a panel of the usual size', async () => {
-	const { page } = await open('team', { width: 395, height: 190 });
-	const cut: string[] = [];
-	for (const row of await page.locator('.row:not(.fold, .gap)').all()) {
-		await row.scrollIntoViewIfNeeded();
-		await row.hover();
-		await page.locator('#details').waitFor();
-		if (await page.locator('#details.long').count()) cut.push(await row.locator('.subject').innerText());
-		const hidden = await page.locator('#details .facts').evaluateAll(facts => facts.filter(fact => {
-			const [box, card] = [fact.getBoundingClientRect(), fact.parentElement!.getBoundingClientRect()];
-			return box.top < Math.max(card.top, 0) || box.bottom > Math.min(card.bottom, innerHeight);
-		}).map(fact => fact.textContent));
-		equal(hidden, [], `facts out of view, for ${await row.locator('.subject').innerText()}`);
-		await page.keyboard.press('Escape');
+check('ordinary details fit in the side bar, and beside a terminal in a panel', async () => {
+	for (const [width, height] of [[300, 720], [395, 190]]) {
+		const { page } = await open('team', { width, height });
+		const cut: string[] = [];
+		for (const row of await page.locator('.row:not(.fold, .gap)').all()) {
+			await row.scrollIntoViewIfNeeded();
+			await row.hover();
+			await page.locator('#details').waitFor();
+			if (await page.locator('#details.long').count()) cut.push(await row.locator('.subject').innerText());
+			const hidden = await page.locator('#details .facts').evaluateAll(facts => facts.filter(fact => {
+				const [box, card] = [fact.getBoundingClientRect(), fact.parentElement!.getBoundingClientRect()];
+				return box.top < Math.max(card.top, 0) || box.bottom > Math.min(card.bottom, innerHeight);
+			}).map(fact => fact.textContent));
+			equal(hidden, [], `facts out of view, for ${await row.locator('.subject').innerText()}`);
+			await page.keyboard.press('Escape');
+		}
+		// A subject, a blank line and two more lines are already a lot for a card in 190 pixels. Only the message gives way.
+		equal(cut.filter(subject => height > 190 || subject !== 'Validate email'), [], 'commits whose details were cut off');
+		await page.close();
 	}
-	// A subject, a blank line and two more lines are already a lot for a card in 190 pixels. Only the message gives way.
-	equal(cut.filter(subject => subject !== 'Validate email'), [], 'commits whose details were cut off');
-	await page.close();
 });
 
 check('everything works from the keyboard', async () => {

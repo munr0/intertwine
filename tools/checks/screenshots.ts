@@ -35,7 +35,6 @@ const shots: Record<string, { scenario: ScenarioName; act?: Act; themes?: Theme[
 	detached: { scenario: 'detached' },
 	alone: { scenario: 'alone' },
 	stale: { scenario: 'team', act: (page, graph) => page.send({ type: 'graph', graph, answered: Infinity, repo: 'web', stale: { since: Date.UTC(2026, 0, 6, 14, 32), reason: 'Offline' } }) },
-	offer: { scenario: 'team', act: page => page.send({ type: 'offer' }) },
 	unfolded: { scenario: 'team', act: page => page.page.locator('.row.fold').click() },
 	details: { scenario: 'team', themes: ['dark', 'light', 'hc-dark', 'hc-light'], act: async page => {
 		await page.page.locator('.row', { hasText: 'Validate email' }).hover();

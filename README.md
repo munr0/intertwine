@@ -29,13 +29,19 @@ After you rebase or amend pushed work, the old commits stay on your `origin/` br
 
 ## Usage
 
+### Open the graph
+
+Click the Intertwine icon in the side bar, or just run a Git command in the terminal: `git status` is enough. The keyboard stays in the terminal. Click the icon again to hide the graph.
+
+Only the terminal you're using counts, so an AI agent running Git in another one won't switch your side bar.
+
 ### Focus mode
 
-<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> (<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> on macOS) turns VS Code into graph + terminal. Press it again to bring everything back. Your editor tabs are never touched.
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> (<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> on macOS) fills the window with the graph and your terminal. Press it again to go back to what you had. Your editor tabs are never touched.
 
-<img src="media/focus-mode.png" width="1000" alt="Focus mode: the graph on the left, a terminal on the right">
+<img src="media/focus-mode.png" width="1000" alt="Focus mode: the graph on the left, the terminal over the rest of the window">
 
-The **Graph** button in the status bar and **Intertwine: Toggle Focus Mode** in the command palette do the same. The first time, Intertwine offers to move the Terminal beside the graph. To move it back later, run **View: Reset View Locations** – that resets any other views you've moved too.
+The **Graph** button in the status bar and **Intertwine: Toggle Focus Mode** in the command palette do the same, but VS Code doesn't tell them what was open. They bring back the Explorer.
 
 ### Switch branches
 
@@ -49,6 +55,7 @@ Pick a branch in the dropdown at the top left to check it out, or use `git switc
 
 - `intertwine.trunk` – the branch that others are merged into, such as `main` or `origin/develop` (default: the default branch of `origin`, then `main`, then `master`)
 - `intertwine.trunkContext` – how many trunk commits to show below the oldest one your branches touch (default: 10)
+- `intertwine.openOnGitCommand` – show the graph when you run a Git command in the terminal (default: on)
 - `intertwine.autoFetch` – fetch in the background while the graph is visible (default: on)
 - `intertwine.fetchInterval` – minutes between background fetches (default: 5)
 

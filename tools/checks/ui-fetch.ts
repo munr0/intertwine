@@ -27,9 +27,9 @@ const [opened, timed, locked] = await Promise.all([
 	openUi('team', { prepare: ({ dir }) => git(dir, 'remote', 'set-url', 'origin', `http://127.0.0.1:${(server.address() as AddressInfo).port}/private.git`) }),
 ]);
 
-async function hidePanel(window: Window): Promise<void> {
-	await window.command('View: Toggle Panel Visibility');
-	await until('the panel to close', async () => !await window.page.locator('.part.panel').isVisible());
+async function hideGraph(window: Window): Promise<void> {
+	await window.command('View: Toggle Primary Side Bar Visibility');
+	await until('the side bar to close', async () => !await window.page.locator('.part.sidebar').isVisible());
 }
 const stale = ({ graph }: Ui) => graph.locator('#stale').innerText();
 const remoteTip = ({ dir }: Ui) => git(dir, 'rev-parse', 'refs/remotes/origin/login');
@@ -43,7 +43,7 @@ check('opening the graph fetches, and leaves FETCH_HEAD alone', async () => {
 
 check('opening the graph again fetches again', async () => {
 	const { window } = opened;
-	await hidePanel(window);
+	await hideGraph(window);
 	pushFromTeammate(opened.remote!, 'login', 'Pushed while closed');
 	await sleep(5000);
 	opened.graph = await showGraph(window);
@@ -70,7 +70,7 @@ check('a failed fetch keeps the graph and shows a quiet note, until one works', 
 
 check('nothing is fetched while the graph is hidden, or when turned off', async () => {
 	const { window } = timed;
-	await hidePanel(window);
+	await hideGraph(window);
 	// A fetch that had started already may still finish.
 	await sleep(1500);
 	const before = remoteTip(timed);

@@ -59,12 +59,13 @@ Always trunk, the selected branch and its remote copy, plus every local or remot
 
 ## 5. The window
 
-One toggle turns VS Code into graph + Git terminal without touching any open editor tabs.
+The graph is there while you use Git, and out of the way when you don't. No open editor tab is ever closed or moved.
 
-- The graph is a webview view in a **bottom-panel** container (`viewsContainers.panel`), side by side with the Terminal.
-- **Toggle Focus Mode** focuses the graph, hides both sidebars and maximizes the panel. Running it again reverses each step, even after the window was reloaded. It never moves the keyboard from the Terminal into a file. Editor tabs are never closed or moved.
-- Triggers: a keybinding (`Ctrl+Alt+G`, `Cmd+Alt+G` on macOS), a status bar button, a button in the view's title bar, and the command palette.
-- On first use, offer to put the Terminal beside the graph in one click. Never rearrange the user's layout without asking.
+- The graph is a webview view with its **own tab in the side bar** (`viewsContainers.activitybar`), and an icon that can't be mistaken for Source Control's. The Terminal stays where it is.
+- **A quick look:** the icon shows and hides the graph, and nothing else moves.
+- **Running a Git command** in the terminal in use shows the graph if it is hidden, and leaves the keyboard in the terminal (`intertwine.openOnGitCommand`, on by default). Commands in other terminals don't count: they may be a tool's. The graph never closes by itself.
+- **Toggle Focus Mode** fills the window: the graph on the left, the Terminal over everything else with the keyboard in it, and no secondary side bar. Running it again goes back to the layout from before, even after the window was reloaded. If a commit was opened in between, it returns to focus mode first. It never moves the keyboard from the Terminal into a file.
+- Triggers: a keybinding (`Ctrl+Alt+G`, `Cmd+Alt+G` on macOS), a status bar button, and the command palette. The keybinding brings back exactly what was there. The other two can't know that, so they go back to the Explorer, unless the graph was open already, and leave the secondary side bar alone.
 
 ## 6. Branch switcher
 
@@ -189,8 +190,8 @@ Known traps:
 - User config can change `git log` and diff output. Turn off signatures, colour, external diffs and custom prefixes explicitly.
 - Find the Git directory with `git rev-parse`. In a worktree, `.git` is a file.
 - Don't open stdin for Git commands that don't read it. Closing it can race Git's exit and crash the extension host.
-- Extensions can't read whether a sidebar is open. A keybinding can pass it in, using `args` with `when` clauses on `sideBarVisible` and `auxiliaryBarVisible`. The other triggers need a sensible default.
-- The built-in command `vscode.moveViews` puts the Terminal beside the graph: `{ viewIds: ['terminal'], destinationId: 'workbench.view.extension.<container id>' }`. Tried in VSCodium 1.143 and it works, but it is undocumented. If it fails, show the user how to do it with **View: Move View**.
+- Extensions can't read what is open around the editor. A keybinding can pass it in, using `args` with `when` clauses on `sideBarVisible`, `activeViewlet`, `auxiliaryBarVisible`, `panelVisible`, `activePanel` and `panelMaximized`. That takes one keybinding for each way the window can look, so `tools/keybindings.ts` writes them. The other triggers need a sensible default.
+- VS Code only has a toggle for maximizing the panel. `workbench.action.focusActiveEditorGroup` always un-maximizes it, but only while an editor is open.
 
 ## 13. Tools
 
@@ -256,9 +257,9 @@ One commit per row, in this order unless you find a better one. Each leaves `ver
 | 4 | Add skills, test repos and `drive` | proven by running the scaffold's Hello World command in a real window |
 | 5 | Add core and CLI | sections 2 and 3, with logic checks |
 | 6 | Add layout | section 4, with picture checks |
-| 7 | Add static graph view | bottom panel, shading, hover, click-to-diff, screenshots |
+| 7 | Add static graph view | own tab in the side bar, shading, hover, click-to-diff, screenshots |
 | 8 | Add branch switcher | section 6 and its edge cases |
-| 9 | Add focus mode | section 5, including first use |
+| 9 | Add focus mode | section 5 |
 | 10 | Add live refresh | terminal, state and file triggers; several repos |
 | 11 | Add background fetch | with the stale indicator |
 | 12 | Add animation | everything in section 9 except matching |

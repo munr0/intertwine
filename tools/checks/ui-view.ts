@@ -1,13 +1,16 @@
 // The graph view in a real window: where it is, what it shows, and opening a commit.
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assert, check, equal } from '../check.ts';
 import { git } from '../repo.ts';
-import { openUi, runUi, steady, subjects } from '../ui.ts';
+import { openUi, runUi, showGraph, steady, subjects } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const [team, empty] = await Promise.all([openUi('team'), openUi('empty')]);
-const { window: { page }, graph, commits, window } = team;
+const { window: { page }, commits, window } = team;
+let { graph } = team;
 
 const inGraph = async () => await window.graphFocused() && await graph.evaluate(() => !!document.activeElement?.closest('.row'));
 /** While a diff from the last check is still opening, it can take the focus back. So this asks again, as a person would. */
@@ -17,11 +20,16 @@ const focusGraph = () => until('keyboard focus in the graph', async () => {
 	return inGraph();
 });
 
-check('the graph is a view in the bottom panel', async () => {
-	const panel = page.locator('.part.panel');
-	assert(await panel.locator('.composite-bar .action-label', { hasText: 'Intertwine' }).count(), 'no Intertwine tab in the panel');
-	const [frame, box] = [await (await graph.frameElement()).boundingBox(), await panel.boundingBox()];
-	assert(frame!.y >= box!.y && frame!.height > 100, 'the graph is not inside the panel');
+check('the graph has its own tab in the side bar, whose icon shows and hides it', async () => {
+	const icon = page.locator('.part.activitybar .action-label[aria-label^="Intertwine"]');
+	const [frame, box] = [await (await graph.frameElement()).boundingBox(), await page.locator('.part.sidebar').boundingBox()];
+	assert(frame!.x >= box!.x - 1 && frame!.x + frame!.width <= box!.x + box!.width + 1 && frame!.height > box!.height * 0.8, 'the graph does not fill the side bar');
+	const image = await icon.evaluate(element => getComputedStyle(element).maskImage || getComputedStyle(element).webkitMaskImage);
+	assert(image.includes('icon.svg'), `the icon is not our own: ${image}`);
+	await icon.click();
+	await until('the graph to be hidden', async () => !await page.locator('.part.sidebar').isVisible());
+	await icon.click();
+	graph = await showGraph(window);
 });
 
 check('it shows the entangled branches, and not the unrelated one', async () => {
@@ -93,6 +101,38 @@ check('the commit in the editor is marked in the graph, and its menu copies the 
 	await item.waitFor({ state: 'hidden' });
 	await window.command('View: Close Editor');
 	await until('F3 not to be marked', async () => !(await marked()).includes(commits.get('F3')!));
+});
+
+check('a Git command in the terminal in use shows the graph, and leaves the keyboard there', async () => {
+	const shown = () => page.locator('.part.activitybar .action-item.checked .action-label[aria-label^="Intertwine"]').count();
+	const explorer = () => page.locator('.part.activitybar .action-label[aria-label^="Explorer"]').click();
+	const type = async (command: string) => {
+		await window.type(command);
+		await sleep(1500);
+	};
+	await explorer();
+	await type('echo git');
+	assert(!await shown(), 'something that is not a Git command showed the graph');
+	await type('git status -sb');
+	await until('the graph', shown);
+	assert(await page.evaluate(() => !!document.activeElement?.closest('.terminal-wrapper')), 'the keyboard left the terminal');
+
+	// One that starts in a terminal nobody is looking at may be a tool's.
+	const wait = process.platform === 'win32' ? 'Start-Sleep 6' : 'sleep 6';
+	const log = join(team.root, 'done.txt');
+	await explorer();
+	await window.type(wait);
+	await window.type(`git status > "${log}"`);
+	await window.command('Terminal: Create New Terminal');
+	await until('the other command', () => existsSync(log), 20_000);
+	await sleep(1500);
+	assert(!await shown(), 'a Git command in another terminal showed the graph');
+
+	await window.settings({ 'intertwine.openOnGitCommand': false });
+	await type('git status -sb');
+	assert(!await shown(), 'it was shown although the setting is off');
+	await window.settings({});
+	graph = await showGraph(window);
 });
 
 check('a setting takes effect at once', async () => {

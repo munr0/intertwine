@@ -280,7 +280,8 @@ export class Window {
 	async focusTerminal(): Promise<void> {
 		const input = this.page.locator('.terminal-wrapper.active .xterm-helper-textarea');
 		if (!await input.count()) {
-			await this.command('Terminal: Create New Terminal');
+			// Unlike a new one, this never asks for which folder.
+			await this.command('Terminal: Focus Terminal');
 			await input.first().waitFor({ state: 'attached' });
 		}
 		await this.promptReady();

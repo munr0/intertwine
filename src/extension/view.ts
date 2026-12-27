@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { FromWebview, ToWebview } from '../protocol.ts';
 import { pageHtml } from './html.ts';
 
-/** The webview in the panel. Holds the last message, so a page that is opened again has something to show at once. */
+/** The webview in the side bar. Holds the last message, so a page that is opened again has something to show at once. */
 export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable {
 	static readonly id = 'intertwine.graph';
 
@@ -14,11 +14,8 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 	private readonly registration: vscode.Disposable;
 	private view?: vscode.WebviewView;
 	private last?: ToWebview;
-	/** Whether the keyboard is in the graph, and when that last changed. */
-	private inFocus = false;
-	focusChanged = 0;
-
-	private pings = 0;
+	/** Whether the keyboard is in the graph. */
+	private focused = false;
 
 	readonly onMessage = this.messages.event;
 	readonly onVisible = this.visibility.event;
@@ -32,31 +29,24 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		return this.view?.visible ?? false;
 	}
 
-	get focused(): boolean {
-		return this.inFocus;
-	}
-
 	resolveWebviewView(view: vscode.WebviewView): void {
 		this.view = view;
 		const { webview } = view;
 		webview.options = { enableScripts: true, localResourceRoots: [this.dist] };
 		const subscriptions = [
 			webview.onDidReceiveMessage((message: FromWebview) => {
-				if (message.type === 'focus') {
-					this.inFocus = message.here;
-					this.focusChanged = Date.now();
-				}
+				if (message.type === 'focus') this.focused = message.here;
 				if (message.type === 'ready' && this.last) void webview.postMessage(this.last);
 				this.messages.fire(message);
 			}),
 			view.onDidChangeVisibility(() => {
 				// A page that is hidden is gone, and can't say that it lost the keyboard.
-				if (!view.visible) this.inFocus = false;
+				if (!view.visible) this.focused = false;
 				this.visibility.fire(view.visible);
 			}),
 			view.onDidDispose(() => {
 				this.view = undefined;
-				this.inFocus = false;
+				this.focused = false;
 				for (const subscription of subscriptions) subscription.dispose();
 				this.visibility.fire(false);
 			}),
@@ -66,8 +56,15 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		this.visibility.fire(view.visible);
 	}
 
-	focus(): Thenable<unknown> {
+	private focus(): Thenable<unknown> {
 		return vscode.commands.executeCommand(`${GraphView.id}.focus`);
+	}
+
+	/** Shows the graph, and leaves the keyboard where it is. */
+	async reveal(): Promise<void> {
+		// Until it has been open once, there is nothing here to show.
+		if (this.view) this.view.show(true);
+		else await vscode.commands.executeCommand(`${GraphView.id}.focus`, { preserveFocus: true });
 	}
 
 	/**
@@ -86,23 +83,6 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 				await this.focus();
 			}
 		}
-	}
-
-	/** Waits for the page to answer, so for everything that it had to say before. On a slow computer that takes longer. */
-	answer(): Promise<void> {
-		const id = ++this.pings;
-		return new Promise(resolve => {
-			const done = () => {
-				for (const subscription of subscriptions) subscription.dispose();
-				resolve();
-			};
-			const subscriptions = [
-				this.onMessage(message => message.type === 'pong' && message.id === id && done()),
-				// Then there is nobody left to answer.
-				this.onVisible(visible => !visible && done()),
-			];
-			this.tell({ type: 'ping', id });
-		});
 	}
 
 	post(message: ToWebview): void {

@@ -203,3 +203,19 @@ Measured on Windows with a made-up repo of 100,000 commits and 3,000 remote bran
 - Where your branch leaves trunk is remembered too. That matters when it is thousands of commits behind.
 - What is remembered must never change the answer: `logic-cases` compares each read with a fresh one, through commits, a rebase, and trunk moving both ways.
 - Fine as they were: layout takes about 1 ms and the page keeps 60 frames a second with 500 rows in 100 lanes. After a reload, the graph shows about half a second after VS Code starts the extension, and a large part of that is waiting for its Git extension. Left alone, it runs nothing between fetches, and saving files only makes it check whether any branch has moved.
+
+## The graph gets its own tab
+
+The owner found that the graph "steals the terminal tab": the old offer put the Terminal under a tab called Intertwine, and without it the two hid each other. The only button started focus mode, which is too much for a quick look. This replaces most of the notes under "Focus mode" above. Five places were tried in real windows:
+
+- **Its own tab in the side bar** was chosen. It shows about 20 commits instead of 8, leaves the Terminal alone at its full width, and needs nothing undocumented. The cost: the graph and the Explorer take turns, unless you drag one of them elsewhere.
+- Not chosen: inside the Terminal's tab (needs the undocumented `vscode.moveViews`, and makes the terminal narrow), in Source Control (cramped, right above VS Code's own Graph), in the secondary side bar (often taken by chat).
+- **Git commands show the graph, but it never hides by itself.** What was there before can't be known then, so there would be nothing sure to go back to. Only the terminal in use counts, so an AI agent at work in another one doesn't switch your side bar.
+- **Focus mode keeps the keyboard in the Terminal.** Before, the graph got it, but the terminal is where you type.
+- **There are 72 keybindings for one shortcut**, one for each way the window can look, because only `when` clauses know that. `tools/keybindings.ts` writes them, and `documents` checks that they are up to date. Known limit: a side bar tab of another extension can't be named there, so the Explorer comes back instead.
+- The old way of working out what is open, by measuring the graph, is gone: in the side bar its size says nothing about the panel. So the status bar button and the palette no longer bring back everything. They go back to the Explorer and leave the secondary side bar as it is.
+- Known limit: with no editor open, and after using VS Code's own maximize button, the status bar button can turn the panel the wrong way. A second press puts it right.
+- The view's container has a new ID. With the old one, a Terminal that had been moved beside the graph would have come along to the side bar. Now it goes back to its own tab by itself, tried by upgrading a profile in both versions of VS Code.
+- The icon is four commits with crossing lines. The first try, with small filled dots, looked like a close button.
+- Checks that went with what was removed: the offer (`ui-focus`, and its pictures in `screenshots`), the button in the view's title, and the status bar button bringing back the side bars exactly. `timed-live` now goes back to the graph after a commit from Source Control, because the two share the side bar.
+- The oldest VS Code now also stays maximized over a reload, so `ui-focus` no longer makes an exception for it.

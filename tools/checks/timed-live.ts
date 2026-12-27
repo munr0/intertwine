@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, equal } from '../check.ts';
 import { git, pushFromTeammate } from '../repo.ts';
-import { openUi, runUi, showsSubject, subjects, type Ui } from '../ui.ts';
+import { openUi, runUi, showGraph, showsSubject, subjects, type Ui } from '../ui.ts';
 import { until } from '../vscode.ts';
 
 const windows = process.platform === 'win32';
@@ -70,7 +70,7 @@ check('commands that do not start with git, and other programs, are noticed too'
 });
 
 check('a commit from the Source Control view shows up', async () => {
-	const { dir, graph, window: { page } } = team;
+	const { dir, window, window: { page } } = team;
 	writeFileSync(join(dir, 'new.txt'), 'new\n');
 	git(dir, 'add', 'new.txt');
 	await page.locator('.activitybar .action-label[aria-label^="Source Control"]').click();
@@ -78,7 +78,10 @@ check('a commit from the Source Control view shows up', async () => {
 	await page.locator('.scm-editor .monaco-editor').first().click();
 	await page.keyboard.type('From Source Control');
 	await page.keyboard.press('Control+Enter');
-	await showsSubject(graph, 'From Source Control');
+	await until('the commit', () => git(dir, 'log', '-1', '--format=%s').includes('From Source Control'));
+	// They share the side bar, so it is there once the graph is back.
+	team.graph = await showGraph(window);
+	await showsSubject(team.graph, 'From Source Control');
 });
 
 check('a rebase that stops: the dropdown is off, the graph stays live, and your commits stay in view', async () => {
