@@ -7,8 +7,8 @@ export type Move = [from: string, to: string];
 /** By hash. Empty for a commit without a diff. They never change, so they can be kept. */
 export type PatchIds = Map<string, string>;
 
-/** Milliseconds. A huge diff mustn't hold up the graph; the fallback needs no diffs. */
-const LONGEST = 500;
+/** A huge diff mustn't hold up the graph; the fallback needs no diffs. The checks allow more, because they aren't about speed. */
+export const patience = { milliseconds: 500 };
 
 /** Far more patch IDs than two graphs can need. */
 const MOST = 2000;
@@ -67,7 +67,7 @@ export async function matchCommits(git: Git, before: Commit[], after: Commit[], 
 
 async function readPatchIds(git: Git, hashes: string[], patches: PatchIds, signal?: AbortSignal): Promise<void> {
 	if (!hashes.length) return;
-	const limit = AbortSignal.any([AbortSignal.timeout(LONGEST), ...signal ? [signal] : []]);
+	const limit = AbortSignal.any([AbortSignal.timeout(patience.milliseconds), ...signal ? [signal] : []]);
 	try {
 		const diffs = await git.raw([
 			'log', '-p', '--no-walk=unsorted', '--stdin', '--format=commit %H', '--no-show-signature', '--no-color', '--no-ext-diff', '--no-textconv',

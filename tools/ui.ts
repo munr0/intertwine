@@ -19,7 +19,11 @@ export async function openUi(name: ScenarioName, options: Partial<LaunchOptions>
 	const window = await Window.launch({ open: scenario.dir, size: { width: 1400, height: 900 }, ...launch });
 	opened.push({ window, scenario, name: `${name}-${opened.length + 1}` });
 	if (!show) return { ...scenario, window, graph: undefined! };
-	if (terminal) await window.focusTerminal();
+	if (terminal) {
+		// The graph first: when it comes up later, a terminal on Linux loses the mark on its prompt that `focusTerminal` waits for.
+		await showGraph(window);
+		await window.focusTerminal();
+	}
 	return { ...scenario, window, graph: await showGraph(window) };
 }
 

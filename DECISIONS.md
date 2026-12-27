@@ -104,7 +104,7 @@ One line each: what was chosen, and why.
 
 ## Proving the checks
 
-- `npm run prove` plants 50 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
+- `npm run prove` plants 51 bugs, one at a time, each in its own copy of the project, and runs the parts of `verify` that ought to notice. It is kept, so the checks can be proven again later. All are caught. `documents`, a part of `verify`, fails when one no longer fits the source.
 - The first round missed one and caught two only by luck, so three checks were made stronger, and a later round showed two more that proved nothing (they looked too early, or at a row that never moved). The first three: matching now has to tell apart two commits with the same subject, a rebase is also tried with half a second between its steps, and the usual delay after a command has to be short enough that only the end of the command can explain it.
 
 ## CI and package
@@ -215,4 +215,5 @@ The owner found that the graph "steals the terminal tab": the old offer put the 
 - Checks that went with what was removed: the offer (`ui-focus`, and its pictures in `screenshots`), the button in the view's title, and the status bar button bringing back the side bars exactly. `timed-live` now commits through VS Code's own command instead of the Source Control view, which would hide the graph. Going back to the graph afterwards proved nothing, because showing it always reads it afresh.
 - The oldest VS Code now also stays maximized over a reload, so `ui-focus` no longer makes an exception for it.
 - `ui-view` opened the commit menu before a new diff had taken the keyboard, which closes the menu. It waited for half a second of quiet, and on CI the diff can take longer. It now waits for the diff to have the keyboard.
-- `logic-cases` failed once because Git needed more than the half second that patch IDs get, on a busy computer. Falling back is right then, but that check is about the matching, so it tries again when the time ran out, and only then.
+- `logic-cases` and `picture-page` each failed once because Git needed more than the half second that patch IDs get, on a busy computer. The checks that read a repo themselves now allow 20 seconds, since they aren't about speed. The extension, and so every check in a window, keeps the half second.
+- **A switch at just the wrong moment greyed out your own branch**, as if it were in another worktree: HEAD and the branches are two reads, and only one saw the switch. CI on Windows caught it once. A branch's worktree is now compared with this folder, not with HEAD.

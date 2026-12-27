@@ -144,7 +144,8 @@ export async function readGraph(git: Git, dirs: GitDirs, options: GraphOptions =
 		commits: inOrder(all, [head, ...counterpart ? [counterpart.hash] : [], ...branches.filter(branch => branch.name !== trunk?.name).map(branch => branch.hash)]),
 		locals: refs.filter(ref => !ref.remote).sort((a, b) => b.date - a.date).map((ref): LocalBranch => ({
 			name: ref.name,
-			worktree: ref.worktree && ref.full !== headRef ? ref.worktree : undefined,
+			// Not a comparison with HEAD, which a switch can have moved between the two reads.
+			worktree: ref.worktree && ref.worktree !== dirs.root ? ref.worktree : undefined,
 		})),
 		operation,
 		onBranch: moving?.name,

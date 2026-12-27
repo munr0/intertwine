@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { quietFetch } from '../../src/core/fetch.ts';
 import { Git } from '../../src/core/git.ts';
 import { matchCommits } from '../../src/core/match.ts';
-import type { GraphCache, GraphOptions } from '../../src/core/graph.ts';
+import { findDirs, readGraph, type GraphCache, type GraphOptions } from '../../src/core/graph.ts';
 import type { Graph } from '../../src/protocol.ts';
 import { assert, check, equal, run } from '../check.ts';
 import { git, graphOf, maybeGraph, RepoBuilder, removeTemp, tempDir } from '../repo.ts';
@@ -275,6 +275,19 @@ check('works from a subfolder and from a linked worktree', async () => {
 	equal(graph.locals.find(local => local.name === 'side')?.worktree, undefined, 'its own branch is not greyed out');
 });
 
+check('a switch in the middle of a read does not put your own branch in another worktree', async () => {
+	const dir = folder();
+	feature(5, 3, 1).branch('side', 'T2').build(dir);
+	const repo = new Git(dir);
+	const dirs = (await findDirs(repo))!;
+	// HEAD as it was, and the branches as they are after the switch.
+	const position = await repo.maybe(['rev-parse', 'HEAD^{commit}', '--symbolic-full-name', 'HEAD']);
+	git(dir, 'switch', '-q', 'side');
+	const maybe = repo.maybe.bind(repo);
+	repo.maybe = (args, options) => args.includes('--symbolic-full-name') ? Promise.resolve(position) : maybe(args, options);
+	equal((await readGraph(repo, dirs))!.locals.filter(local => local.worktree), [], 'greyed out branches');
+});
+
 check('rewritten commits are matched by patch, then by author, date and subject', async () => {
 	const dir = folder();
 	const file = (text: string) => ({ files: { 'a.txt': text } });
@@ -303,13 +316,7 @@ check('rewritten commits are matched by patch, then by author, date and subject'
 	git(dir, 'commit', '-q', '--allow-empty', '-m', 'Dropped');
 	const after = await graphOf(dir);
 	const subject = (graph: Graph, hash: string) => graph.commits.find(commit => commit.hash === hash)!.subject;
-	let moves: Awaited<ReturnType<typeof matchCommits>> = [];
-	// Patch IDs get half a second, which can be too short beside the other parts of `verify`. Then all of them are empty.
-	for (let tries = 0, late = true; late && tries < 5; tries++) {
-		const patches = new Map<string, string>();
-		moves = await matchCommits(new Git(dir), before.commits, after.commits, undefined, patches);
-		late = [...patches.values()].every(id => !id);
-	}
+	const moves = await matchCommits(new Git(dir), before.commits, after.commits);
 	equal(moves.map(([from, to]) => `${subject(before, from)} > ${subject(after, to)}`).sort(), ['Conflicts > Conflicts', 'No diff > No diff', 'Reworded > Other words', 'Same diff > Same diff'], 'pairs');
 	assert(!moves.some(([from]) => from === dropped), 'a dropped commit has no match');
 	equal(await matchCommits(new Git(dir), after.commits, after.commits), [], 'nothing changed, nothing to match');

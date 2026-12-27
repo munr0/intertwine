@@ -12,6 +12,7 @@ export const bugs: Bug[] = [
 	{ name: 'logic: the patch ID half of the matching never works', file: 'src/core/match.ts', from: "'--stable'", to: "'--stabel'", parts: ['logic-cases'] },
 	{ name: 'logic: SSH may prompt during a background fetch', file: 'src/core/fetch.ts', from: '-o BatchMode=yes', to: '', parts: ['logic-cases'] },
 	{ name: 'logic: a push is not noticed, because the graph looks unchanged', file: 'src/core/graph.ts', from: 'JSON.stringify([position, refLines,', to: 'JSON.stringify([position,', parts: ['logic-cases'] },
+	{ name: 'logic: a switch in the middle of a read greys out your own branch', file: 'src/core/graph.ts', from: 'ref.worktree !== dirs.root', to: 'ref.full !== headRef', parts: ['logic-cases'] },
 	// Layout and picture
 	{ name: 'layout: a merge line runs through newer trunk commits', file: 'src/core/layout.ts', from: 'target.nodes[0].id === parent', to: 'target', parts: ['picture-layout'] },
 	{ name: 'layout: a fold hides commits that a branch touches', file: 'src/core/layout.ts', from: 'if (!passes(commit, parent)) keep.add(parent);', to: ';', parts: ['picture-layout'] },

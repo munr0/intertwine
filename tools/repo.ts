@@ -8,7 +8,11 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Git } from '../src/core/git.ts';
 import { findDirs, readGraph, type GraphOptions } from '../src/core/graph.ts';
+import { patience } from '../src/core/match.ts';
 import type { Graph } from '../src/protocol.ts';
+
+// Checks also run on busy computers, and only the ones in a window are about speed.
+patience.milliseconds = 20_000;
 
 const tempRoot = join(realpathSync.native(tmpdir()), 'intertwine');
 
