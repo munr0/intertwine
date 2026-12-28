@@ -1,4 +1,5 @@
 // Makes the pictures for the README, from the real extension in a real window: node tools/record.ts
+// With `demo` after it, only the GIF.
 // Needs ffmpeg on the PATH for the GIF.
 
 import { spawnSync } from 'node:child_process';
@@ -8,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright';
 import { git, pushFromTeammate, removeTemp } from './repo.ts';
 import type { ScenarioName } from './scenarios.ts';
-import { openUi, showsSubject, type Ui } from './ui.ts';
+import { openUi, showsSubject, sideBarIcon, type Ui } from './ui.ts';
 import { project } from './vscode.ts';
 
 const media = join(project, 'media');
@@ -17,16 +18,18 @@ const film = join(project, '.tmp', 'film');
 rmSync(film, { recursive: true, force: true });
 for (const folder of [media, film]) mkdirSync(folder, { recursive: true });
 
-/** Opens a scenario in focus mode, with a short prompt that says nothing about this computer. */
-async function openFocused(name: ScenarioName, size: { width: number; height: number }): Promise<Ui> {
-	const ui = await openUi(name, { size, terminal: true, settings: { 'window.title': 'Intertwine', 'workbench.sash.hoverDelay': 60_000 } });
+/** Opens a scenario with the graph and a terminal showing, and a short prompt that says nothing about this computer. */
+async function openTidy(name: ScenarioName, size: { width: number; height: number }, settings: Record<string, unknown> = {}): Promise<Ui> {
+	const ui = await openUi(name, { size, terminal: true, settings: { 'workbench.sash.hoverDelay': 60_000, 'workbench.secondarySideBar.defaultVisibility': 'hidden', ...settings } });
 	const { window } = ui;
 	// VS Code opens a terminal by itself, sometimes just after one was asked for. Two would show a list of them.
 	if (await window.page.locator('.terminal-tabs-entry').count() > 1) {
 		await window.close();
 		removeTemp(ui.root);
-		return openFocused(name, size);
+		return openTidy(name, size, settings);
 	}
+	// It says "Extension Development Host", which nobody who installs the extension will see.
+	await window.page.locator('.window-title').evaluate(element => { element.style.visibility = 'hidden'; });
 	await window.type(process.platform === 'win32' ? "$Global:__VSCodeState.OriginalPrompt = { '> ' }" : "PS1='> '");
 	await window.type('clear');
 	// Room for whole branch names. The edge of the side bar is what drags it.
@@ -36,12 +39,10 @@ async function openFocused(name: ScenarioName, size: { width: number; height: nu
 	await window.page.mouse.move(x + width + 20, 200, { steps: 3 });
 	await window.page.mouse.move(size.width * 0.42, 200, { steps: 8 });
 	await window.page.mouse.up();
-	await window.focusTerminal();
-	await window.page.keyboard.press('Control+Alt+G');
 	// The pointer is still where it clicked, and would leave a tooltip in the picture.
 	await window.leaveGraph();
 	await window.page.mouse.move(5, 5);
-	await sleep(1500);
+	await window.focusTerminal();
 	return ui;
 }
 
@@ -54,12 +55,15 @@ async function type(page: Page, text: string, pause: number): Promise<void> {
 	await sleep(pause);
 }
 
-const team = await openFocused('team', { width: 1200, height: 560 });
-await team.window.focusTerminal();
-await type(team.window.page, 'git status', 800);
-await team.window.screenshot(join(media, 'focus-mode.png'));
-await team.window.close();
-removeTemp(team.root);
+if (process.argv[2] !== 'demo') {
+	const team = await openTidy('team', { width: 1200, height: 560 });
+	await team.window.page.keyboard.press('Control+Alt+G');
+	await sleep(1500);
+	await type(team.window.page, 'git status', 800);
+	await team.window.screenshot(join(media, 'focus-mode.png'));
+	await team.window.close();
+	removeTemp(team.root);
+}
 
 /** A recording has no pointer of its own, so this draws one. */
 class Pointer {
@@ -142,58 +146,97 @@ async function pick(page: Page, pointer: Pointer, dropdown: Locator, branch: str
 	await dropdown.selectOption(branch);
 }
 
-const size = { width: 1160, height: 520 };
-const { window, window: { page }, root, dir, remote } = await openFocused('demo', size);
-const graph = await window.graph();
-const row = (subject: string) => graph.locator('.row:not(.leaving)', { hasText: subject }).first();
-await window.focusTerminal();
+/** Presses the shortcut, and shows its keys first, for as long as it takes to read them. */
+async function toggleFocusMode(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		const keys = document.createElement('div');
+		keys.id = 'keys';
+		Object.assign(keys.style, { position: 'fixed', left: '71%', bottom: '52px', transform: 'translateX(-50%)', zIndex: '999999', pointerEvents: 'none', display: 'flex', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: '#000c' });
+		for (const name of ['Ctrl', 'Alt', 'G']) {
+			const key = document.createElement('div');
+			key.textContent = name;
+			Object.assign(key.style, { font: '600 20px "Segoe WPC", "Segoe UI", sans-serif', color: '#fff', padding: '4px 12px', borderRadius: '6px', border: '1px solid #888', borderBottomWidth: '3px', background: '#333' });
+			keys.append(key);
+		}
+		document.body.append(keys);
+	});
+	await sleep(700);
+	await page.keyboard.press('Control+Alt+G');
+	await sleep(400);
+	await page.evaluate(() => { document.getElementById('keys')!.remove(); });
+}
+
+const size = { width: 1000, height: 480 };
+// Little of trunk, to have room for larger text.
+const { window, window: { page }, root, dir, remote } = await openTidy('demo', size, { 'intertwine.trunkContext': 3, 'editor.minimap.enabled': false });
+// An everyday window, with code open and no terminal. The one made ready above stays, out of sight.
+await sideBarIcon(page, 'Explorer').click();
+await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'src' }).first().click();
+await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'router.ts' }).dblclick();
+await page.locator('.part.editor .view-line', { hasText: 'Handler' }).first().click();
+await page.keyboard.press('Control+J');
+await page.mouse.move(5, 5);
 const pointer = new Pointer(page);
 await pointer.show(size.width * 0.72, size.height * 0.75);
-await sleep(500);
+await sleep(1500);
 const times: number[] = [];
+/** How wide a frame is, in the units of `size`. Its number of pixels also depends on the display. */
+const widths: number[] = [];
 const nameOf = (i: number) => `${String(i).padStart(5, '0')}.jpg`;
-await page.screencast.start({
-	size, quality: 100, fps: 50,
-	onFrame({ data, timestamp }) {
-		writeFileSync(join(film, nameOf(times.length)), data);
-		times.push(timestamp);
-	},
+// Not Playwright's own recorder: on a scaled display the page can be 1000.00006 pixels wide, and it drops every such frame.
+const recorder = await page.context().newCDPSession(page);
+recorder.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+	writeFileSync(join(film, nameOf(times.length)), data, 'base64');
+	times.push(metadata.timestamp!);
+	widths.push(metadata.deviceWidth);
+	// The last ones can come while the window closes.
+	recorder.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
 });
+await recorder.send('Page.startScreencast', { format: 'jpeg', quality: 100 });
 try {
-	await sleep(1000);
+	await sleep(600);
+	await toggleFocusMode(page);
+	// Only now, because the graph is a new page each time it opens.
+	const graph = await window.graph();
+	const teammate = graph.locator('.row:not(.leaving)', { hasText: 'Test empty password' }).first();
+	await sleep(300);
 	await pick(page, pointer, graph.locator('#branch'), 'login');
 	await showsSubject(graph, 'Remember me checkbox');
-	await sleep(800);
+	await sleep(500);
 	// Only now, or the switch would have to carry it along.
 	writeFileSync(join(dir, 'src', 'remember.ts'), 'export const remember = (days = 14) => days * 86_400;\n');
 	await pointer.to(page.locator('.terminal-wrapper.active'), 260, 600);
-	await type(page, 'git commit -qam "Forget after two weeks"', 1300);
+	await type(page, 'git commit -qam "Forget after two weeks"', 1000);
+	await type(page, 'git push -q', 1000);
 	// A teammate pushes, and the background fetch brings it in. That runs every few minutes, so this one is given a hand.
 	pushFromTeammate(remote!, 'sam/login-tests', 'Test empty password');
 	git(dir, 'fetch', '-q');
 	await showsSubject(graph, 'Test empty password');
-	await sleep(1400);
-	await type(page, 'git rebase -q origin/main', 2400);
-	await type(page, 'git push -q --force-with-lease', 1700);
-	await pointer.to(row('Validate email'), 230);
-	await row('Validate email').hover();
-	await sleep(1600);
-	await row('Validate email').click();
-	await page.locator('.multiDiffEntry').first().waitFor();
-	await sleep(900);
-	// Out of the way of the code, and of the graph.
-	await pointer.to(page.locator('.terminal-wrapper.active'), 260, 600);
-	await sleep(300);
+	await sleep(1000);
+	await type(page, 'git rebase -q origin/main', 2300);
+	// Still on the old version.
+	await pointer.to(teammate, 230, 600);
+	await teammate.hover();
+	await sleep(1200);
+	await toggleFocusMode(page);
+	await sleep(500);
 } finally {
-	await page.screencast.stop();
+	await recorder.send('Page.stopScreencast');
 }
 await window.close();
 removeTemp(root);
 
 // A frame only comes when something has changed, so each says how long it stays. The last needs a line of its own after that.
-writeFileSync(join(film, 'list.txt'), times.map((time, i) => `file '${nameOf(i)}'\nduration ${((times[i + 1] ?? time + 1500) - time) / 1000}\n`).join('') + `file '${nameOf(times.length - 1)}'\n`);
-const { status } = spawnSync('ffmpeg', [
-	'-y', '-loglevel', 'error', '-f', 'concat', '-i', join(film, 'list.txt'), '-vf', 'fps=25,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle', join(media, 'demo.gif'),
-], { stdio: 'inherit' });
-if (status) throw new Error('ffmpeg could not make the GIF');
+writeFileSync(join(film, 'list.txt'), times.map((time, i) => `file '${nameOf(i)}'\nduration ${(times[i + 1] ?? time + 1.5) - time}\n`).join('') + `file '${nameOf(times.length - 1)}'\n`);
+
+function ffmpeg(...args: string[]): void {
+	if (spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' }).status) throw new Error('ffmpeg could not make the GIF');
+}
+// Some frames show the whole window, larger than the page, which is then in the top left corner.
+const pixels = spawnSync('ffprobe', ['-v', 'error', '-f', 'concat', '-show_entries', 'frame=width', '-of', 'csv=p=0', join(film, 'list.txt')], { encoding: 'utf8' }).stdout.trim().split(/\s+/);
+const crop = [...new Map(widths.map((width, i) => [pixels[i], width]))].reduce((rest, [pixels, width]) => `if(eq(iw,${pixels}),iw/${width},${rest})`, '1');
+// In a step of its own, because the colors have to be picked for all frames together.
+const steady = join(film, 'steady.mkv');
+ffmpeg('-f', 'concat', '-i', join(film, 'list.txt'), '-vf', `crop='${size.width}*${crop}':'${size.height}*${crop}':0:0,scale=${size.width}:${size.height}:flags=lanczos,format=gbrp`, '-c:v', 'ffv1', '-fps_mode', 'passthrough', steady);
+ffmpeg('-i', steady, '-vf', 'fps=25,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle', join(media, 'demo.gif'));
 process.exit();

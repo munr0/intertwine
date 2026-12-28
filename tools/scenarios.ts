@@ -30,9 +30,9 @@ const trunkMessages = [
 	'Retry failed jobs', 'Drop old migration', 'Tidy error pages',
 ];
 
-function trunk(count: number): RepoBuilder {
+function trunk(count: number, files: Record<string, string>[] = []): RepoBuilder {
 	return new RepoBuilder().chain('T', count, undefined, i => ({
-		message: trunkMessages[(i - 1) % trunkMessages.length], author: people[i % people.length],
+		message: trunkMessages[(i - 1) % trunkMessages.length], author: people[i % people.length], files: files[i - 1],
 	}));
 }
 
@@ -65,17 +65,25 @@ export const scenarios = {
 		return finish(builder.on('search'), root);
 	},
 
-	/** For the recording in the README: two small features, each with a teammate's branch on it. The second is real code. */
+	/** For the recording in the README: two small features, each with a teammate's branch on it, in what looks like a real project. */
 	demo: root => {
 		const form = (...lines: string[]) => ({ 'src/login.ts': ['export function login(form: LoginForm) {', '\tconst { email, password } = form;', ...lines, '\treturn post("/login", { email, password });', '}', ''].join('\n') });
-		const builder = trunk(11)
-			.commit('Q1', { parents: ['T10'], message: 'Add search box' })
-			.commit('Q2', { parents: ['Q1'], message: 'Rank results' })
-			.commit('P1', { parents: ['Q1'], message: 'Cache results', author: 'Priya Nair' })
+		const code = (name: string, value = '{}') => ({ [`src/${name}.ts`]: `export const ${name} = ${value};\n` });
+		const router = [
+			'import { config } from "./config";', 'import { health } from "./health";', '',
+			'type Handler = (request: Request) => Promise<Response>;', '', 'const routes = new Map<string, Handler>();', '',
+			'export function route(path: string, handler: Handler) {', '\troutes.set(config.base + path, handler);', '}', '',
+			'export async function handle(request: Request) {', '\tconst handler = routes.get(new URL(request.url).pathname);', '\treturn handler ? handler(request) : new Response("Not found", { status: 404 });', '}', '',
+			'route("/health", health);', '',
+		].join('\n');
+		const builder = trunk(11, [{ 'package.json': '{ "name": "shop" }\n' }, { 'src/router.ts': router }, code('health', 'async () => new Response("OK")'), code('config', '{ base: "/api" }'), code('dates'), { 'package-lock.json': '{}\n' }, code('log'), code('limits'), code('user'), code('start'), { 'README.md': '# Shop\n' }])
+			.commit('Q1', { parents: ['T10'], message: 'Add search box', files: code('search') })
+			.commit('Q2', { parents: ['Q1'], message: 'Rank results', files: code('ranking') })
+			.commit('P1', { parents: ['Q1'], message: 'Cache results', author: 'Priya Nair', files: code('cache') })
 			.commit('F1', { parents: ['T9'], message: 'Add login form', files: form() })
 			.commit('F2', { parents: ['F1'], message: 'Validate email\n\nChecks the address before the form is sent, so the server\nnever sees one it would only reject.', files: form('\tif (!email.includes("@")) {', '\t\treturn fail("That is not an email address");', '\t}') })
 			.commit('F3', { parents: ['F2'], message: 'Remember me checkbox', files: { 'src/remember.ts': 'export const remember = (days = 30) => days * 86_400;\n' } })
-			.commit('S1', { parents: ['F2'], message: 'Test login form', author: 'Sam Ortiz' })
+			.commit('S1', { parents: ['F2'], message: 'Test login form', author: 'Sam Ortiz', files: { 'src/login.test.ts': 'test("login", () => {});\n' } })
 			.branch('origin/main', 'T11').branch('main', 'T11').branch('login', 'F3').branch('origin/login', 'F2').branch('origin/sam/login-tests', 'S1')
 			.branch('search', 'Q2').branch('origin/search', 'Q2').branch('origin/priya/search-cache', 'P1');
 		return finish(builder.on('search'), root);
