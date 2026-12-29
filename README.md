@@ -6,7 +6,7 @@ Most graphs show every branch in the repo, or only your own. Neither answers the
 
 <img src="media/demo.gif" width="1000" alt="A Git command in the terminal opens the graph beside the code. The graph reacts to a switch to another branch, a commit, a push, a teammate's new commit, and a rebase that leaves the teammate on the old commits. A click brings the files back">
 
-> Intertwine is written and maintained by AI agents. I decide what it does and how it should feel; they write the code and the tests that keep it honest.
+> AI agents build and look after this one, so I'm much less hands-on here than with my other projects.
 
 ## Features
 
