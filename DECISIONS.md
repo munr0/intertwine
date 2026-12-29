@@ -217,3 +217,16 @@ The owner found that the graph "steals the terminal tab": the old offer put the 
 - `ui-view` opened the commit menu before a new diff had taken the keyboard, which closes the menu. It waited for half a second of quiet, and on CI the diff can take longer. It now waits for the diff to have the keyboard.
 - `logic-cases` and `picture-page` each failed once because Git needed more than the half second that patch IDs get, on a busy computer. The checks that read a repo themselves now allow 20 seconds, since they aren't about speed. The extension, and so every check in a window, keeps the half second.
 - **A switch at just the wrong moment greyed out your own branch**, as if it were in another worktree: HEAD and the branches are two reads, and only one saw the switch. CI on Windows caught it once. A branch's worktree is now compared with this folder, not with HEAD.
+
+## Trimmed with the owner
+
+The owner was happy with the tool, and asked what was over-built. What the sections above say about focus mode, Space, Shift+Down and `autoFetch` is history now.
+
+- **Focus mode is gone, with its shortcut and the Graph button.** Nearly all of it was for bringing back what was open, which VS Code only tells to `when` clauses: 72 keybindings, and a button that had to guess. A Git command in the terminal already shows the graph, and one click on the Explorer goes back. VS Code has its own button to maximize the panel.
+- **Space and Shift+arrows in the graph are gone.** Space had to win the keyboard back from the diff for up to two seconds. Shift+arrows only helped with very long messages. Known limit: without a mouse, the end of such a message can't be read in the graph.
+- **One setting for background fetches:** `fetchInterval`, where 0 is off.
+- **In a fork, trunk is the original's `main`,** if your local `main` follows it. The owner's clone of Typst showed 120 commits as theirs, because `origin` was a fork last synced months before, while `git status` said there was no difference. Only a branch of the same name counts, so a `main` that follows `origin/develop` changes nothing.
+- **The details say how long ago and how much,** as VS Code's own commit hover does. That hover can't be used itself: VS Code only shows it on its own lists. Not taken over: pictures of people, which need the network, and buttons, because the card lets clicks through to the rows below.
+- Changes are counted when a commit is hovered, not when the graph is read, since that would compare hundreds of commits each time. In a clone that left files out, nothing is counted if that takes a download.
+- The headless page has a fixed date, so that "2 days ago" stays true in the checks and the saved pictures.
+- Checks that went with what was removed: `ui-focus`, `ui-oldest-focus`, two about keybindings in `documents`, and the parts about Space and Shift+Down.

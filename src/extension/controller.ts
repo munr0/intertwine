@@ -1,5 +1,6 @@
 import { basename, dirname, resolve } from 'node:path';
 import * as vscode from 'vscode';
+import { readSize } from '../core/changes.ts';
 import { Git } from '../core/git.ts';
 import { findDirs, readGraph, type GitDirs, type GraphCache } from '../core/graph.ts';
 import { findMoves } from '../core/match.ts';
@@ -263,8 +264,10 @@ export class Controller implements vscode.Disposable {
 			const { git, dirs, source } = repo;
 			if (message.type === 'open') {
 				const commit = graph.commits.find(item => item.hash === message.hash);
-				const loaded = commit && await openChanges(this.api, git, dirs.root, commit);
-				if (loaded && message.stay) await this.view.keepFocus(loaded);
+				if (commit) await openChanges(this.api, git, dirs.root, commit);
+			} else if (message.type === 'count') {
+				const size = await readSize(git, message.hash);
+				if (size) this.view.tell({ type: 'counted', hash: message.hash, size });
 			} else if (message.type === 'switch') {
 				this.asked = message.id;
 				// A newer pick replaces the ones still waiting.

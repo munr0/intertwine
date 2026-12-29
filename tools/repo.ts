@@ -95,6 +95,8 @@ export interface CommitOptions {
 }
 
 const START = Date.UTC(2026, 0, 5, 9) / 1000;
+/** A moment three days after the first commit, in milliseconds. For pages that say how long ago something was. */
+export const NOW = (START + 75 * 3600) * 1000;
 
 export class RepoBuilder {
 	private readonly marks = new Map<string, number>();

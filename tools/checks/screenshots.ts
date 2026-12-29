@@ -36,9 +36,11 @@ const shots: Record<string, { scenario: ScenarioName; act?: Act; themes?: Theme[
 	alone: { scenario: 'alone' },
 	stale: { scenario: 'team', act: (page, graph) => page.send({ type: 'graph', graph, answered: Infinity, repo: 'web', stale: { since: Date.UTC(2026, 0, 6, 14, 32), reason: 'Offline' } }) },
 	unfolded: { scenario: 'team', act: page => page.page.locator('.row.fold').click() },
-	details: { scenario: 'team', themes: ['dark', 'light', 'hc-dark', 'hc-light'], act: async page => {
+	details: { scenario: 'team', themes: ['dark', 'light', 'hc-dark', 'hc-light'], act: async (page, graph) => {
 		await page.page.locator('.row', { hasText: 'Validate email' }).hover();
 		await page.page.locator('#details').waitFor();
+		const hash = graph.commits.find(commit => commit.subject === 'Validate email')!.hash;
+		await page.send({ type: 'counted', hash, size: { files: 3, added: 24, deleted: 7 } });
 	} },
 };
 

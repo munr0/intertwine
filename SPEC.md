@@ -21,7 +21,7 @@ A VS Code extension that shows a live, animated commit graph of only the branche
 
 Always trunk, the selected branch and its remote copy, plus every local or remote branch that shares at least one non-trunk commit with either of the last two. Everything else is hidden. Nothing is shown just because it exists.
 
-- **Trunk:** the `intertwine.trunk` setting, else `origin/HEAD`, else `main`, else `master`. For the last two, prefer the `origin/` ref over the local branch.
+- **Trunk:** the `intertwine.trunk` setting, else `origin/HEAD`, else `main`, else `master`. For the last two, prefer the `origin/` ref over the local branch. If the local branch of that name follows the same branch on another remote, that remote branch is trunk instead: in a fork, `origin` is only your own copy.
 - **Selected branch:** the checked-out branch.
 - **Its remote copy:** the remote branch that it follows, if that has the same name, else the one with its name, from `origin` first. It is shown even when the two have nothing in common any more, as after a rebase: until you push, that is what others have.
 - **Related branch:** any ref that has a merge-base with the selected branch, or with its remote copy, that is *not* an ancestor of trunk. Check all merge-bases, not just one. This one rule covers:
@@ -64,8 +64,7 @@ The graph is there while you use Git, and out of the way when you don't. No open
 - The graph is a webview view with its **own tab in the side bar** (`viewsContainers.activitybar`), and an icon that can't be mistaken for Source Control's. The Terminal stays where it is.
 - **A quick look:** the icon shows and hides the graph, and nothing else moves.
 - **Running a Git command** in the terminal in use shows the graph if it is hidden, and leaves the keyboard in the terminal (`intertwine.openOnGitCommand`, on by default). Commands in other terminals don't count: they may be a tool's. The graph never closes by itself.
-- **Toggle Focus Mode** fills the window: the graph on the left, the Terminal over everything else with the keyboard in it, and no secondary side bar. Running it again goes back to the layout from before, even after the window was reloaded. If a commit was opened in between, it returns to focus mode first. It never moves the keyboard from the Terminal into a file.
-- Triggers: a keybinding (`Ctrl+Alt+G`, `Cmd+Alt+G` on macOS), a status bar button, and the command palette. The keybinding brings back exactly what was there. The other two can't know that, so they go back to the Explorer, unless the graph was open already, and leave the secondary side bar alone. They close the panel if no terminal has been used since it was last known to be closed; otherwise the Terminal stays.
+- The extension adds no shortcuts and no status bar button.
 
 ## 6. Branch switcher
 
@@ -78,11 +77,11 @@ A dropdown at the top left of the graph lists local branches, most recently comm
 
 ## 7. Interaction
 
-- Clicking a commit opens its changes in VS Code's built-in multi-file diff. As in VS Code's own lists, Enter does too, and Space does so without leaving the graph.
+- Clicking a commit opens its changes in VS Code's built-in multi-file diff. Enter does too.
 - The commit whose changes are in view is marked in the graph.
 - A right click, or `Ctrl+C` on the focused row, copies a commit's hash.
-- Hovering shows hash, author, date and full message. If there isn't room for all of it, only the message is cut, and it can be scrolled. The details go away after a click and never get stuck over other rows.
-- Everything works from the keyboard.
+- Hovering shows hash, author, date, how long ago that was, full message, and how many files and lines changed. If there isn't room for all of it, only the message is cut, and the wheel scrolls it. The details go away after a click and never get stuck over other rows.
+- Everything works from the keyboard, except scrolling a message that is too long for the details.
 
 ## 8. Live updates
 
@@ -90,7 +89,7 @@ The graph updates within 1 second of a Git command finishing in the terminal.
 
 1. **Primary:** terminal shell integration (`onDidEndTerminalShellExecution`), after any command starting with `git`.
 2. **Backup:** the Git extension's repository state-change event, plus file watchers on `HEAD`, `refs/**` and `packed-refs`. These catch the Source Control view, aliases, other tools, and shells without integration.
-3. **Background:** a quiet `git fetch --all --prune` when the graph opens and every few minutes while it is visible. On by default, with settings to turn it off and to change the interval (default 5 minutes). It never prompts for credentials.
+3. **Background:** a quiet `git fetch --all --prune` when the graph opens and every few minutes while it is visible. One setting has the minutes between them (`intertwine.fetchInterval`, default 5), and 0 turns them off. It never prompts for credentials.
 
 ## 9. Animation
 
@@ -167,14 +166,15 @@ Small additions that clearly serve section 1 are welcome. New features are not: 
 ## 12. Architecture
 
 - `src/core/`: all Git logic and layout, as a plain Node module with no VS Code imports. Also runs as a CLI that prints the graph as JSON.
-- `src/extension/`: the view, refresh triggers, fetch, focus mode and branch switching.
+- `src/extension/`: the view, refresh triggers, fetch and branch switching.
 - `src/webview/`: drawn with d3's keyed `join` (enter, update, exit). Lines and dots are SVG; the text of each row is HTML, which gives ellipses, keyboard focus and screen reader support.
 - `src/protocol.ts`: types shared by all three.
 - `tools/`: test repo generator, `drive` and `verify`.
 
 | Step | Git query |
 | --- | --- |
-| Find trunk | `git symbolic-ref refs/remotes/origin/HEAD` |
+| Find trunk | `git symbolic-ref refs/remotes/origin/HEAD`, then `git for-each-ref --format=%(upstream)` for the local branch of that name |
+| Size of a commit | `git diff-tree --shortstat`, when it is hovered |
 | List candidates | `git for-each-ref refs/heads refs/remotes` |
 | Related test | `git merge-base --all <ref> HEAD`, then `git merge-base --is-ancestor <base> <trunk>`: any failure means related |
 | Local-only set | `git rev-list --branches HEAD --not --remotes` |
@@ -190,8 +190,6 @@ Known traps:
 - User config can change `git log` and diff output. Turn off signatures, colour, external diffs and custom prefixes explicitly.
 - Find the Git directory with `git rev-parse`. In a worktree, `.git` is a file.
 - Don't open stdin for Git commands that don't read it. Closing it can race Git's exit and crash the extension host.
-- Extensions can't read what is open around the editor. A keybinding can pass it in, using `args` with `when` clauses on `sideBarVisible`, `activeViewlet`, `auxiliaryBarVisible`, `panelVisible`, `activePanel` and `panelMaximized`. That takes one keybinding for each way the window can look, so `tools/keybindings.ts` writes them. The other triggers need a sensible default.
-- VS Code only has a toggle for maximizing the panel. `workbench.action.focusActiveEditorGroup` always un-maximizes it, but only while an editor is open.
 
 ## 13. Tools
 
@@ -259,7 +257,7 @@ One commit per row, in this order unless you find a better one. Each leaves `ver
 | 6 | Add layout | section 4, with picture checks |
 | 7 | Add static graph view | own tab in the side bar, shading, hover, click-to-diff, screenshots |
 | 8 | Add branch switcher | section 6 and its edge cases |
-| 9 | Add focus mode | section 5 |
+| 9 | Add focus mode | since removed |
 | 10 | Add live refresh | terminal, state and file triggers; several repos |
 | 11 | Add background fetch | with the stale indicator |
 | 12 | Add animation | everything in section 9 except matching |

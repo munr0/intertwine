@@ -29,6 +29,8 @@
 		"--vscode-font-weight": "normal",
 		"--vscode-foreground": "#ffffff",
 		"--vscode-list-hoverBackground": "rgba(255, 255, 255, 0.1)",
+		"--vscode-scmGraph-historyItemHoverAdditionsForeground": "#a1e3ad",
+		"--vscode-scmGraph-historyItemHoverDeletionsForeground": "#c74e39",
 		"--vscode-sideBar-background": "#000000",
 		"--vscode-textLink-foreground": "#21a6ff"
 	}

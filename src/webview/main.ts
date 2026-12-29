@@ -23,21 +23,20 @@ let branch = saved?.branch;
 let root: string | undefined;
 let graph: Graph | undefined;
 
-const details = new Details(byId('details'), byId('scroll'));
+const details = new Details(byId('details'), byId('scroll'), hash => vscode.postMessage({ type: 'count', hash }));
 const scene = new Scene(byId('scroll'), {
-	activate(row, stay = false) {
+	activate(row) {
 		details.hide();
 		if (row.fold) {
 			if (!open.delete(row.id)) open.add(row.id);
 			draw();
 		} else if (row.commit && !row.commit.gap) {
-			vscode.postMessage({ type: 'open', hash: row.commit.hash, stay });
+			vscode.postMessage({ type: 'open', hash: row.commit.hash });
 		}
 	},
 	point: (row, element, how) => row.commit && !row.commit.gap ? details.show(row.commit, graph!, element, how) : details.hide(),
 	copy: hash => vscode.postMessage({ type: 'copy', hash }),
 	leave: how => how === 'pointer' ? details.leave() : details.hide(),
-	scroll: by => details.scroll(by),
 });
 
 const switcher = new Switcher(byId<HTMLSelectElement>('branch'), (name, id) => vscode.postMessage({ type: 'switch', branch: name, id }));
@@ -72,6 +71,10 @@ window.addEventListener('message', ({ data }: MessageEvent<ToWebview>) => {
 		scene.markOpened(data.hash);
 		return;
 	}
+	if (data.type === 'counted') {
+		details.counted(data.hash, data.size);
+		return;
+	}
 	graph = data.type === 'graph' ? data.graph : undefined;
 	for (const element of [byId('scroll'), document.querySelector('header')!]) element.hidden = !graph;
 	byId('empty').hidden = !!graph;
@@ -103,6 +106,4 @@ function noTrunk({ badTrunk }: Graph): [note: string, more: string] {
 	];
 }
 
-for (const [event, here] of [['focus', true], ['blur', false]] as const) window.addEventListener(event, () => vscode.postMessage({ type: 'focus', here }));
-if (document.hasFocus()) vscode.postMessage({ type: 'focus', here: true });
 vscode.postMessage({ type: 'ready' });

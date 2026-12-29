@@ -14,15 +14,12 @@ const GAP = 2.8;
 const DASH = 2 * Math.PI * RADIUS / 4 - GAP;
 
 export interface Handlers {
-	/** `stay` keeps the keyboard in the graph. */
-	activate(row: Row, stay?: boolean): void;
+	activate(row: Row): void;
 	copy(hash: string): void;
 	/** The pointer or the keyboard is on a row. */
 	point(row: Row, element: HTMLElement, how: 'pointer' | 'keyboard'): void;
 	/** It has left. Only what it opened itself should close. */
 	leave(how?: 'pointer'): void;
-	/** Read on in details that don't fit. */
-	scroll(by: number): void;
 }
 
 /** One row and its dot, for as long as it is on screen. */
@@ -412,14 +409,12 @@ export class Scene {
 		const row = rows[at];
 		if ((event.ctrlKey || event.metaKey) && event.key === 'c' && row?.commit && !row.commit.gap) this.handlers.copy(row.commit.hash);
 		if (event.ctrlKey || event.altKey || event.metaKey || !row) return;
-		if (event.shiftKey && /^Arrow(Up|Down)$/.test(event.key)) {
-			this.handlers.scroll(event.key === 'ArrowDown' ? 40 : -40);
-		} else if (event.key in step) {
+		if (event.key in step) {
 			const next = rows[Math.max(0, Math.min(rows.length - 1, at + step[event.key]))];
 			const element = this.focus(next.id);
 			if (element) this.handlers.point(next, element, 'keyboard');
-		} else if (event.key === 'Enter' || event.key === ' ') {
-			this.handlers.activate(row, event.key === ' ');
+		} else if (event.key === 'Enter') {
+			this.handlers.activate(row);
 		} else if (row.fold && (event.key === 'ArrowRight' && !row.fold.open || event.key === 'ArrowLeft' && row.fold.open)) {
 			this.handlers.activate(row);
 		} else if (event.key === 'Escape') {

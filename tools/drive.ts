@@ -17,7 +17,7 @@ const usage = `npm run drive -- <command>
   start [scenario|folder] [settings JSON]   open a window (scenarios: ${Object.keys(scenarios).join(', ')})
   type <command>          type a command in the terminal and press Enter
   command <title>         run a command by its exact name in the command palette
-  key <keys>              press a key, such as Control+Alt+G
+  key <keys>              press a key, such as Control+Backquote
   click <selector>        click in the workbench; add --graph to click inside the graph
   hover <selector>        same, for hovering
   select <branch>         pick a branch in the graph's dropdown

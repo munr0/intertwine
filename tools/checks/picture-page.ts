@@ -177,11 +177,29 @@ check('hovering shows the details, and they never stay behind', async () => {
 	await row('F2').hover();
 	await card.waitFor();
 	const text = await card.innerText();
-	for (const part of [hash('F2'), 'Ada Park', 'ada@example.com', '6 Jan 2026', 'never sees one it would only reject', 'origin/login']) {
+	for (const part of [hash('F2'), 'Ada Park', 'ada@example.com', '2 days ago (6 Jan 2026', 'never sees one it would only reject', 'origin/login']) {
 		assert(text.replace(/\s+/g, ' ').includes(part), `the details lack "${part}": ${text}`);
 	}
+	const asked = async () => (await graphPage.posted()).flatMap(message => message.type === 'count' ? message.hash : []);
+	await until('the question how much it changed', async () => (await asked()).includes(hash('F2')));
+	await graphPage.send({ type: 'counted', hash: hash('F3'), size: { files: 9, added: 9, deleted: 9 } });
+	assert(!(await card.innerText()).includes('9 files'), 'it shows the size of another commit');
+	await graphPage.send({ type: 'counted', hash: hash('F2'), size: { files: 1, added: 12, deleted: 0 } });
+	assert((await card.innerText()).includes('origin/login · 1 file +12\n'), `the details lack the size: ${await card.innerText()}`);
+	// Only the card gets narrower: a window that changes size closes it.
+	equal(await card.evaluate(card => {
+		const counts = card.querySelector('.counts')!;
+		const split = Array.from({ length: 24 }, (_, i) => 200 + i * 5).filter(width => {
+			card.style.maxWidth = `${width}px`;
+			return new Set([...counts.getClientRects()].map(({ top }) => top)).size !== 1;
+		});
+		card.style.maxWidth = '';
+		return split;
+	}), [], 'widths at which the size is split over two lines');
+
 	await row('F3').hover();
 	await page.waitForFunction(hash => document.getElementById('details')!.textContent.includes(hash), hash('F3'));
+	assert((await card.innerText()).includes(' · 9 files +9 −9'), 'a size that is known already must show at once');
 	const [cardBox, rowBox] = [await card.boundingBox(), await row('F3').boundingBox()];
 	assert(cardBox!.y >= rowBox!.y + rowBox!.height - 1 || cardBox!.y + cardBox!.height <= rowBox!.y + 1, 'the details cover their own row');
 
@@ -189,7 +207,7 @@ check('hovering shows the details, and they never stay behind', async () => {
 	await card.waitFor({ state: 'hidden' });
 	await page.waitForTimeout(500);
 	assert(await card.isHidden(), 'the details came back after a click');
-	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: false }, 'clicking opens the commit');
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3') }, 'clicking opens the commit');
 
 	const hides: Record<string, () => Promise<unknown>> = {
 		'leaving the row': () => page.mouse.move(400, 595),
@@ -253,14 +271,8 @@ check('a very long message can be read to its end, and never blocks the rows bel
 	await page.mouse.move(...await middle('F2'), { steps: 4 });
 	await page.mouse.down();
 	await page.mouse.up();
-	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F2'), stay: false }, 'a click below the card');
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F2') }, 'a click below the card');
 	assert(await card.isHidden(), 'the details stayed after a click');
-
-	await page.keyboard.press('Home');
-	await page.keyboard.press('ArrowDown');
-	await shows('F3');
-	for (let i = 0; i < 80 && !await atEnd(); i++) await page.keyboard.press('Shift+ArrowDown');
-	assert(await atEnd(), 'Shift+Down must reach the end');
 	await page.close();
 });
 
@@ -317,9 +329,7 @@ check('everything works from the keyboard', async () => {
 	await page.keyboard.press('Escape');
 	assert(await page.locator('#details').isHidden(), 'Escape hides them');
 	await page.keyboard.press('Enter');
-	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: false }, 'Enter opens the commit');
-	await page.keyboard.press(' ');
-	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3'), stay: true }, 'Space opens it too, and stays');
+	equal((await graphPage.posted()).at(-1), { type: 'open', hash: hash('F3') }, 'Enter opens the commit');
 	await page.keyboard.press('End');
 	assert((await focused())?.startsWith('gap:'), 'End goes to the last row');
 	assert(await page.evaluate(() => { const box = document.activeElement!.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }), 'the focused row must be in view');

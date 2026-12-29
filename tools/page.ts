@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { pageHtml } from '../src/extension/html.ts';
 import type { FromWebview, Graph, ToWebview } from '../src/protocol.ts';
+import { NOW } from './repo.ts';
 import type { Picture } from './rules.ts';
 import { project } from './vscode.ts';
 
@@ -38,7 +39,8 @@ export class GraphPage {
 		const { theme = 'dark', width = 760, height = 400, reducedMotion = false, frozen = false } = options;
 		const page = await browser.newPage({ viewport: { width, height }, locale: 'en-GB', timezoneId: 'UTC', reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
 		page.on('pageerror', error => { throw error; });
-		if (frozen) await page.clock.install({ time: 0 });
+		if (frozen) await page.clock.install({ time: NOW });
+		else await page.clock.setFixedTime(NOW);
 		const { body, variables } = JSON.parse(read('tools', 'themes', `${theme}.json`)) as { body: string; variables: Record<string, string> };
 		const files: Record<string, [string, string]> = {
 			'/': ['text/html', pageHtml({ script: '/webview.js', style: '/webview.css', csp: "'self'", nonce: 'n' })],
@@ -64,7 +66,7 @@ export class GraphPage {
 		}, { body, variables });
 		await page.goto('http://intertwine.test/');
 		// Installing the clock lets it run on. This stops it, and from here only `runFor` moves it.
-		if (frozen) await page.clock.pauseAt(60_000);
+		if (frozen) await page.clock.pauseAt(NOW + 60_000);
 		return new GraphPage(page, frozen);
 	}
 

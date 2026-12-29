@@ -80,7 +80,12 @@ check('nothing is fetched while the graph is hidden, or when turned off', async 
 	timed.graph = await showGraph(window);
 	await showsSubject(timed.graph, 'Pushed while hidden');
 
-	await window.settings({ ...often, 'intertwine.autoFetch': false });
+	// What a failed fetch said goes too, since nothing would ever take it back.
+	renameSync(timed.remote!, `${timed.remote!}-away`);
+	await until('the note', async () => await stale(timed) !== '');
+	await window.settings({ 'intertwine.fetchInterval': 0 });
+	await until('the note to go', async () => await stale(timed) === '');
+	renameSync(`${timed.remote!}-away`, timed.remote!);
 	await sleep(1500);
 	const off = remoteTip(timed);
 	pushFromTeammate(timed.remote!, 'login', 'Pushed while off');

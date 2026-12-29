@@ -170,10 +170,16 @@ function parseRefs(lines: string[]): Ref[] {
 	});
 }
 
+/** Remote branches with the same name. */
+const namesakes = (refs: Ref[], { name }: Ref) => refs.filter(ref => ref.remote && !ref.symref && ref.name.endsWith(`/${name}`));
+
+/** The remote branch that a local one is set to follow, unless that has another name. */
+const findFollowed = (refs: Ref[], branch: Ref) => namesakes(refs, branch).find(ref => ref.full === branch.upstream);
+
 /** The remote copy of a branch: the one it is set to follow, unless that is some other branch, else the one with its name. */
 function findCounterpart(refs: Ref[], branch: Ref): Ref | undefined {
-	const remote = refs.filter(ref => ref.remote && !ref.symref && ref.name.endsWith(`/${branch.name}`));
-	return remote.find(ref => ref.full === branch.upstream) ?? remote.find(ref => ref.name === `origin/${branch.name}`)
+	const remote = namesakes(refs, branch);
+	return findFollowed(refs, branch) ?? remote.find(ref => ref.name === `origin/${branch.name}`)
 		?? remote.find(ref => ref.name.replace(/^[^/]+\//, '') === branch.name);
 }
 
@@ -194,11 +200,14 @@ function findTrunk(refs: Ref[], setting?: string): Ref | undefined {
 	const find = (...names: string[]) => names.map(name => refs.find(ref => ref.full === name)).find(ref => ref);
 	if (setting) return find(setting, `refs/heads/${setting}`, `refs/remotes/${setting}`);
 	const origin = refs.find(ref => ref.full === 'refs/remotes/origin/HEAD')?.symref;
-	return find(
+	const trunk = find(
 		...origin ? [origin] : [],
 		'refs/remotes/origin/main', 'refs/heads/main',
 		'refs/remotes/origin/master', 'refs/heads/master',
 	);
+	// In a fork, `origin` is your own copy, and is often out of date. Your local branch says which remote it really follows.
+	const local = trunk && find(`refs/heads/${trunk.name.replace(/^origin\//, '')}`);
+	return (local && findFollowed(refs, local)) ?? trunk;
 }
 
 /**

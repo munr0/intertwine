@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import type { FromWebview, ToWebview } from '../protocol.ts';
 import { pageHtml } from './html.ts';
@@ -14,8 +13,6 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 	private readonly registration: vscode.Disposable;
 	private view?: vscode.WebviewView;
 	private last?: ToWebview;
-	/** Whether the keyboard is in the graph. */
-	private focused = false;
 
 	readonly onMessage = this.messages.event;
 	readonly onVisible = this.visibility.event;
@@ -35,18 +32,12 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		webview.options = { enableScripts: true, localResourceRoots: [this.dist] };
 		const subscriptions = [
 			webview.onDidReceiveMessage((message: FromWebview) => {
-				if (message.type === 'focus') this.focused = message.here;
 				if (message.type === 'ready' && this.last) void webview.postMessage(this.last);
 				this.messages.fire(message);
 			}),
-			view.onDidChangeVisibility(() => {
-				// A page that is hidden is gone, and can't say that it lost the keyboard.
-				if (!view.visible) this.focused = false;
-				this.visibility.fire(view.visible);
-			}),
+			view.onDidChangeVisibility(() => this.visibility.fire(view.visible)),
 			view.onDidDispose(() => {
 				this.view = undefined;
-				this.focused = false;
 				for (const subscription of subscriptions) subscription.dispose();
 				this.visibility.fire(false);
 			}),
@@ -56,31 +47,9 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
 		this.visibility.fire(view.visible);
 	}
 
-	/** Also works before the graph has ever been open, when there is no view yet to ask. */
-	private open(preserveFocus: boolean): Thenable<unknown> {
-		return vscode.commands.executeCommand(`${GraphView.id}.focus`, { preserveFocus });
-	}
-
-	/** Shows the graph, and leaves the keyboard where it is. */
+	/** Shows the graph, and leaves the keyboard where it is. Also works before it has ever been open, when there is no view yet to ask. */
 	reveal(): Thenable<unknown> {
-		return this.open(true);
-	}
-
-	/**
-	 * Focuses the graph until it has kept the focus for half a second. A diff that has just opened can take it a moment
-	 * later, and once more when its files have loaded. `loaded` says when they have.
-	 */
-	async keepFocus(loaded: () => boolean): Promise<void> {
-		await this.open(false);
-		for (let tries = 0, kept = 0; tries < 8 && (kept < 2 || !loaded()); tries++) {
-			await sleep(250);
-			if (this.focused) {
-				kept++;
-			} else {
-				kept = 0;
-				await this.open(false);
-			}
-		}
+		return vscode.commands.executeCommand(`${GraphView.id}.focus`, { preserveFocus: true });
 	}
 
 	post(message: ToWebview): void {

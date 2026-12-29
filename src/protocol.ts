@@ -74,6 +74,9 @@ export interface Stale {
 	reason: string;
 }
 
+/** How much a commit changed: files, and lines. */
+export interface Size { files: number; added: number; deleted: number }
+
 /** Sent to the webview. */
 export type ToWebview =
 	| {
@@ -92,17 +95,19 @@ export type ToWebview =
 	/** Shown instead of a graph. `open` is a repo that could be opened. */
 	| { type: 'empty'; text: string; open?: string }
 	/** The commit whose changes can be seen in the editor, if there is one. */
-	| { type: 'opened'; hash?: string };
+	| { type: 'opened'; hash?: string }
+	/** How much a commit changed. */
+	| { type: 'counted'; hash: string; size: Size };
 
 /** Sent by the webview. */
 export type FromWebview =
 	| { type: 'ready' }
-	/** The keyboard came to the graph, or left it. */
-	| { type: 'focus'; here: boolean }
 	/** Open the repo that the last message named, in VS Code. */
 	| { type: 'open-repo' }
-	/** Open the changes of a commit. `stay` keeps the focus in the graph. */
-	| { type: 'open'; hash: string; stay: boolean }
+	/** Open the changes of a commit. */
+	| { type: 'open'; hash: string }
+	/** Count the changes of a commit. */
+	| { type: 'count'; hash: string }
 	/** Put a commit's hash on the clipboard. */
 	| { type: 'copy'; hash: string }
 	/** Check out a local branch. Always answered with a graph, whether it worked or not. */

@@ -3,6 +3,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readSize } from '../../src/core/changes.ts';
 import { quietFetch } from '../../src/core/fetch.ts';
 import { Git } from '../../src/core/git.ts';
 import { matchCommits } from '../../src/core/match.ts';
@@ -46,6 +47,46 @@ check('trunk setting wins, then origin/HEAD, then main, then master', async () =
 	equal((await graphOf(dir)).trunk?.name, 'origin/master', 'then origin/master');
 	git(dir, 'update-ref', '-d', 'refs/remotes/origin/master');
 	equal((await graphOf(dir)).trunk?.name, 'master', 'then master');
+});
+
+check('in a fork, trunk is the remote branch that your own main follows', async () => {
+	const dir = folder();
+	new RepoBuilder().chain('T', 5).chain('F', 1, 'T5').branch('work', 'F1').branch('main', 'T5').branch('origin/main', 'T2').branch('upstream/main', 'T5', true)
+		.on('work').build(dir, { checkout: false });
+	equal((await graphOf(dir)).trunk?.name, 'origin/main', 'when main follows nothing');
+	for (const remote of ['origin', 'upstream']) git(dir, 'remote', 'add', remote, `../${remote}.git`);
+	const follow = (remote: string, branch: string) => {
+		git(dir, 'config', 'branch.main.remote', remote);
+		git(dir, 'config', 'branch.main.merge', `refs/heads/${branch}`);
+	};
+	follow('upstream', 'main');
+	const graph = await graphOf(dir);
+	equal(graph.trunk?.name, 'upstream/main', 'when main follows the original');
+	equal(graph.commits.filter(commit => !commit.trunk).map(commit => commit.subject), ['F1'], 'what the fork is behind by is not yours');
+	equal((await graphOf(dir, { trunk: 'origin/main' })).trunk?.name, 'origin/main', 'the setting still wins');
+	follow('origin', 'main');
+	equal((await graphOf(dir)).trunk?.name, 'origin/main', 'when main follows the fork');
+	git(dir, 'update-ref', 'refs/remotes/upstream/develop', 'refs/heads/main');
+	follow('upstream', 'develop');
+	equal((await graphOf(dir)).trunk?.name, 'origin/main', 'when main follows a branch with another name');
+});
+
+check('the size of a commit counts its files and lines', async () => {
+	const dir = folder();
+	const lines = (count: number) => 'line\n'.repeat(count);
+	const commits = new RepoBuilder()
+		.commit('A', { files: { 'a.txt': lines(3), 'b.txt': lines(2) } })
+		.commit('B', { parents: ['A'], files: { 'a.txt': lines(1), 'c.txt': lines(4) } })
+		.commit('C', { parents: ['A'], files: { 'd.txt': lines(1) } })
+		.commit('M', { parents: ['B', 'C'], files: {} })
+		.commit('E', { parents: ['M'], files: {} })
+		.branch('main', 'E').build(dir, { checkout: false });
+	const size = (name: string) => readSize(new Git(dir), commits.get(name)!);
+	equal(await size('A'), { files: 2, added: 5, deleted: 0 }, 'the first commit');
+	equal(await size('B'), { files: 2, added: 4, deleted: 2 }, 'an ordinary one');
+	equal(await size('M'), { files: 1, added: 1, deleted: 0 }, 'a merge, against its first parent');
+	equal(await size('E'), { files: 0, added: 0, deleted: 0 }, 'an empty one');
+	equal(await readSize(new Git(dir), 'f'.repeat(40)), undefined, 'one that is not there');
 });
 
 check('no trunk: only the selected branch', async () => {

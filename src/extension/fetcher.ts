@@ -7,6 +7,12 @@ import type { Stale } from '../protocol.ts';
 const RECENT = 5000;
 const TIMEOUT = 120_000;
 
+/** Milliseconds between fetches, or 0 for none. */
+function intervalOf(git: Git): number {
+	const minutes = vscode.workspace.getConfiguration('intertwine', vscode.Uri.file(git.cwd)).get('fetchInterval', 5);
+	return minutes > 0 ? Math.max(0.05, minutes) * 60_000 : 0;
+}
+
 interface Record { tried: number; fetched?: number; stale?: Stale }
 
 /** Fetches in the background while the graph is visible, so other people's work shows up by itself. */
@@ -25,9 +31,9 @@ export class Fetcher implements vscode.Disposable {
 		this.busy = busy;
 	}
 
-	/** Set when the last fetch of this repo failed. */
+	/** Set when the last fetch of this repo failed, unless fetching has been turned off since. */
 	staleOf(git: Git): Stale | undefined {
-		return this.records.get(git.cwd)?.stale;
+		return intervalOf(git) ? this.records.get(git.cwd)?.stale : undefined;
 	}
 
 	/** Fetches this repo from now on, starting at once. `undefined` stops it, when the graph is hidden. */
@@ -41,9 +47,8 @@ export class Fetcher implements vscode.Disposable {
 	schedule(soonest = Infinity): void {
 		clearTimeout(this.timer);
 		if (!this.git) return;
-		const settings = vscode.workspace.getConfiguration('intertwine', vscode.Uri.file(this.git.cwd));
-		if (!settings.get('autoFetch', true)) return;
-		const interval = Math.max(0.05, settings.get('fetchInterval', 5)) * 60_000;
+		const interval = intervalOf(this.git);
+		if (!interval) return;
 		const tried = this.records.get(this.git.cwd)?.tried ?? 0;
 		const wait = tried + Math.min(interval, soonest) - Date.now();
 		this.timer = setTimeout(() => void this.fetch(), Math.max(0, wait));
@@ -51,7 +56,7 @@ export class Fetcher implements vscode.Disposable {
 
 	/** Fetches again now if the last one failed: something may just have been fixed. */
 	retry(): void {
-		if (this.git && this.staleOf(this.git)) void this.fetch();
+		if (this.git && this.staleOf(this.git)) this.schedule(0);
 	}
 
 	private async fetch(): Promise<void> {

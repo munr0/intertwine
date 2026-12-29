@@ -49,8 +49,6 @@ check('it installs in a clean profile, and the graph works', async () => {
 	await showsSubject(graph, 'From the package');
 	await window.type('git rebase origin/main');
 	await until('the rebase', async () => (await subjects(graph)).indexOf('Add rate limiter') === 4);
-	await window.command('Intertwine: Toggle Focus Mode');
-	await until('focus mode', () => window.page.evaluate(() => !document.querySelector('.part.editor')!.getBoundingClientRect().height));
 });
 
 await runUi(() => removeTemp(copy));

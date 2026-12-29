@@ -296,6 +296,12 @@ button:focus-visible {
 
 .hash { font-family: var(--vscode-editor-font-family); }
 
+.counts { white-space: nowrap; }
+
+/* The colours of VS Code's own commit hover. */
+.added { color: var(--vscode-scmGraph-historyItemHoverAdditionsForeground); }
+.deleted { color: var(--vscode-scmGraph-historyItemHoverDeletionsForeground); }
+
 .read-on { display: none; }
 
 .long .read-on {

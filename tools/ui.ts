@@ -12,13 +12,12 @@ export interface Ui extends Scenario { window: Window; graph: Frame }
 const opened: { window: Window; scenario: Scenario; name: string }[] = [];
 
 /** Opens a scenario in a real window, with the graph showing, and a terminal beside it if asked. */
-export async function openUi(name: ScenarioName, options: Partial<LaunchOptions> & { prepare?: (scenario: Scenario) => void; show?: boolean; terminal?: boolean } = {}): Promise<Ui> {
-	const { prepare, show = true, terminal = false, ...launch } = options;
+export async function openUi(name: ScenarioName, options: Partial<LaunchOptions> & { prepare?: (scenario: Scenario) => void; terminal?: boolean } = {}): Promise<Ui> {
+	const { prepare, terminal = false, ...launch } = options;
 	const scenario = buildScenario(name);
 	prepare?.(scenario);
 	const window = await Window.launch({ open: scenario.dir, size: { width: 1400, height: 900 }, ...launch });
 	opened.push({ window, scenario, name: `${name}-${opened.length + 1}` });
-	if (!show) return { ...scenario, window, graph: undefined! };
 	if (terminal) {
 		// The graph first: when it comes up later, a terminal on Linux loses the mark on its prompt that `focusTerminal` waits for.
 		await showGraph(window);
@@ -56,7 +55,7 @@ export function sideBarIcon(page: Page, name: string): Locator {
 	return page.locator(`.part.activitybar .action-label[aria-label^="${name}"]`);
 }
 
-/** Waits until a commit's diff is done opening. Until then, it can still take the keyboard, close a menu, or shrink the panel. */
+/** Waits until a commit's diff is done opening. Until then, it can still take the keyboard, or close a menu. */
 export async function diffLoaded(page: Page): Promise<void> {
 	await page.locator('.multiDiffEntry').first().waitFor();
 	// The oldest version leaves the keyboard where it was.

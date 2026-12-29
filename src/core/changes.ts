@@ -1,3 +1,4 @@
+import type { Size } from '../protocol.ts';
 import type { Git } from './git.ts';
 
 export interface Change {
@@ -5,6 +6,14 @@ export interface Change {
 	before?: string;
 	/** `undefined` for a deleted file. */
 	after?: string;
+}
+
+/** How much a commit changed. `undefined` when Git can't say, or when it would take a download, in a clone that left files out. */
+export async function readSize(git: Git, hash: string): Promise<Size | undefined> {
+	const output = await git.maybe(['diff-tree', '-r', '-M', '--no-commit-id', '--root', '--diff-merges=first-parent', '--shortstat', hash], { env: { GIT_NO_LAZY_FETCH: '1' } });
+	if (output === undefined) return undefined;
+	const count = (what: string) => Number(new RegExp(`(\\d+) ${what}`).exec(output)?.[1] ?? 0);
+	return { files: count('file'), added: count('insertion'), deleted: count('deletion') };
 }
 
 /** The files a commit changed, relative to the top folder. A merge is compared with its first parent. */

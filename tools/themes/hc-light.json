@@ -30,6 +30,8 @@
 		"--vscode-foreground": "#292929",
 		"--vscode-list-hoverBackground": "rgba(15, 74, 133, 0.1)",
 		"--vscode-list-inactiveSelectionBackground": "rgba(15, 74, 133, 0.1)",
+		"--vscode-scmGraph-historyItemHoverAdditionsForeground": "#374e06",
+		"--vscode-scmGraph-historyItemHoverDeletionsForeground": "#ad0707",
 		"--vscode-sideBar-background": "#ffffff",
 		"--vscode-textLink-foreground": "#0f4a85"
 	}
