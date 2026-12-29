@@ -76,7 +76,7 @@ A dropdown at the top left of the graph lists local branches, most recently comm
 - Clicking a commit opens its changes in VS Code's built-in multi-file diff. Enter does too.
 - The commit whose changes are in view is marked in the graph.
 - A right click, or `Ctrl+C` on the focused row, copies a commit's hash.
-- Hovering shows hash, author, date, how long ago that was, full message, and how many files and lines changed. If there isn't room for all of it, only the message is cut, and the wheel scrolls it. The details go away after a click and never get stuck over other rows.
+- Hovering shows the author, date, how long ago that was, full message, how many files and lines changed, the short hash, and where the commit is. It is laid out like the hover of VS Code's own graph. If there isn't room for all of it, only the message is cut, and the wheel scrolls it. The details go away after a click and never get stuck over other rows.
 - Everything works from the keyboard, except scrolling a message that is too long for the details.
 
 ## 8. Live updates

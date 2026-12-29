@@ -177,31 +177,34 @@ check('hovering shows the details, and they never stay behind', async () => {
 	await row('F2').hover();
 	await card.waitFor();
 	const text = await card.innerText();
-	for (const part of [hash('F2'), 'Ada Park', 'ada@example.com', '2 days ago (6 Jan 2026', 'never sees one it would only reject', 'origin/login']) {
+	for (const part of [hash('F2').slice(0, 7), 'Ada Park', '2 days ago (6 January 2026', 'never sees one it would only reject', 'origin/login']) {
 		assert(text.replace(/\s+/g, ' ').includes(part), `the details lack "${part}": ${text}`);
 	}
 	const asked = async () => (await graphPage.posted()).flatMap(message => message.type === 'count' ? message.hash : []);
 	await until('the question how much it changed', async () => (await asked()).includes(hash('F2')));
 	await graphPage.send({ type: 'counted', hash: hash('F3'), size: { files: 9, added: 9, deleted: 9 } });
-	assert(!(await card.innerText()).includes('9 files'), 'it shows the size of another commit');
+	assert(!(await card.innerText()).includes('9 files changed'), 'it shows the size of another commit');
 	await graphPage.send({ type: 'counted', hash: hash('F2'), size: { files: 1, added: 12, deleted: 0 } });
-	assert((await card.innerText()).includes('origin/login · 1 file +12\n'), `the details lack the size: ${await card.innerText()}`);
+	assert((await card.innerText()).includes('\n1 file changed, 12 insertions(+)\n'), `the details lack the size: ${await card.innerText()}`);
 	// Only the card gets narrower: a window that changes size closes it.
 	equal(await card.evaluate(card => {
-		const counts = card.querySelector('.counts')!;
+		const parts = [...card.querySelectorAll('.hash, .added')];
 		const split = Array.from({ length: 24 }, (_, i) => 200 + i * 5).filter(width => {
 			card.style.maxWidth = `${width}px`;
-			return new Set([...counts.getClientRects()].map(({ top }) => top)).size !== 1;
+			return parts.length !== 2 || parts.some(part => part.getClientRects().length !== 1 && new Set([...part.getClientRects()].map(({ top }) => top)).size !== 1);
 		});
 		card.style.maxWidth = '';
 		return split;
-	}), [], 'widths at which the size is split over two lines');
+	}), [], 'widths at which the hash, or a number and what it counts, are split over two lines');
 
 	await row('F3').hover();
-	await page.waitForFunction(hash => document.getElementById('details')!.textContent.includes(hash), hash('F3'));
-	assert((await card.innerText()).includes(' · 9 files +9 −9'), 'a size that is known already must show at once');
+	await page.waitForFunction(hash => document.getElementById('details')!.dataset.hash === hash, hash('F3'));
+	assert((await card.innerText()).includes('9 files changed, 9 insertions(+), 9 deletions(-)'), 'a size that is known already must show at once');
 	const [cardBox, rowBox] = [await card.boundingBox(), await row('F3').boundingBox()];
 	assert(cardBox!.y >= rowBox!.y + rowBox!.height - 1 || cardBox!.y + cardBox!.height <= rowBox!.y + 1, 'the details cover their own row');
+
+	await graphPage.send({ type: 'counted', hash: hash('F3') });
+	assert(await card.locator('.size').isHidden(), 'a size that can not be known must leave no empty line');
 
 	await row('F3').click();
 	await card.waitFor({ state: 'hidden' });
@@ -229,6 +232,19 @@ check('hovering shows the details, and they never stay behind', async () => {
 	await page.close();
 });
 
+check('the details show code as code, and never as HTML', async () => {
+	const { graph, hash } = await load('team');
+	const message = 'Bump `krilla` and <b>hayro</b> (#9022)\n\nSo is `<i>this</i>`, but not a lone `.';
+	const graphPage = await GraphPage.open(browser);
+	await graphPage.show({ ...graph, commits: graph.commits.map(commit => commit.hash === hash('F2') ? { ...commit, message } : commit) });
+	await graphPage.page.locator(`.row[data-id="${hash('F2')}"]`).hover();
+	const text = graphPage.page.locator('#details .message');
+	await text.waitFor();
+	equal(await text.locator('code').allInnerTexts(), ['krilla', '<i>this</i>'], 'code');
+	equal(await text.locator('.paragraph').allTextContents(), ['Bump krilla and <b>hayro</b> (#9022)', 'So is <i>this</i>, but not a lone `.'], 'text');
+	await graphPage.close();
+});
+
 check('rows that move under a pointer that is still do not open details', async () => {
 	const { graph, hash, graphPage, page } = await open('team');
 	await page.locator(`.row[data-id="${hash('F2')}"]`).hover();
@@ -252,7 +268,7 @@ check('a very long message can be read to its end, and never blocks the rows bel
 	await graphPage.show(long);
 	const row = (name: string) => page.locator(`.row[data-id="${hash(name)}"]`);
 	const card = page.locator('#details');
-	const shows = (name: string) => page.waitForFunction(hash => { const card = document.getElementById('details')!; return !card.hidden && card.textContent.includes(hash); }, hash(name));
+	const shows = (name: string) => page.waitForFunction(hash => { const card = document.getElementById('details')!; return !card.hidden && card.dataset.hash === hash; }, hash(name));
 	const middle = async (name: string) => { const box = (await row(name).boundingBox())!; return [box.x + 150, box.y + box.height / 2] as const; };
 	const atEnd = () => card.evaluate(card => [card.querySelector('.message')!, card].every(part => part.scrollTop + part.clientHeight >= part.scrollHeight - 1));
 
@@ -310,7 +326,7 @@ check('everything works from the keyboard', async () => {
 	await page.keyboard.press('ArrowDown');
 	equal(await focused(), hash('F3'), 'down');
 	await page.locator('#details').waitFor();
-	assert((await page.locator('#details').innerText()).includes(hash('F3')), 'focus shows the details');
+	assert((await page.locator('#details').innerText()).includes(hash('F3').slice(0, 7)), 'focus shows the details');
 	// All the way down and up again, which scrolls the list.
 	for (const key of ['ArrowDown', 'ArrowUp']) {
 		for (let last = ''; last !== await focused();) {
@@ -319,7 +335,7 @@ check('everything works from the keyboard', async () => {
 				await until(`the details of ${last.slice(0, 9)}, after ${key}`, () => page.evaluate(hash => {
 					const [card, row] = [document.getElementById('details')!, document.activeElement!.getBoundingClientRect()];
 					const box = card.getBoundingClientRect();
-					return !card.hidden && card.textContent.includes(hash) && box.top >= 0 && box.bottom <= innerHeight && (box.top >= row.bottom - 1 || box.bottom <= row.top + 1);
+					return !card.hidden && card.dataset.hash === hash && box.top >= 0 && box.bottom <= innerHeight && (box.top >= row.bottom - 1 || box.bottom <= row.top + 1);
 				}, last), 3000);
 			}
 			await page.keyboard.press(key);

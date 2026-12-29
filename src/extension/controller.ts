@@ -120,6 +120,12 @@ export class Controller implements vscode.Disposable {
 			.then(next => {
 				if (!next || running.signal.aborted) return;
 				const [shown, message] = next;
+				// Whatever asked for this read, a command can have started moving commits before or during it.
+				if (this.triggers.unsettled(shown.graph?.operation)) {
+					this.triggers.soon();
+					return;
+				}
+				this.triggers.shown();
 				this.shown = shown;
 				this.fetcher.follow(shown.repo?.git);
 				this.post(message);
@@ -266,8 +272,7 @@ export class Controller implements vscode.Disposable {
 				const commit = graph.commits.find(item => item.hash === message.hash);
 				if (commit) await openChanges(this.api, git, dirs.root, commit);
 			} else if (message.type === 'count') {
-				const size = await readSize(git, message.hash);
-				if (size) this.view.tell({ type: 'counted', hash: message.hash, size });
+				this.view.tell({ type: 'counted', hash: message.hash, size: await readSize(git, message.hash) });
 			} else if (message.type === 'switch') {
 				this.asked = message.id;
 				// A newer pick replaces the ones still waiting.

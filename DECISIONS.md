@@ -47,7 +47,7 @@ What was chosen, and why, for everything that still applies. What was tried and 
 
 - The card lets the pointer through to the rows below. If a message is too long to fit, only the message is cut, and the wheel reads on in it. Known limit: without a mouse, the end of such a message can't be read in the graph.
 - Only a pointer that moves opens it, not a row that slides under one that is still. What the keyboard opened follows its row, and a resting pointer doesn't close it.
-- It says how long ago and how much, as VS Code's own commit hover does. That one only shows on VS Code's own lists. Pictures of people would need the network, and buttons would block the rows below.
+- It follows the layout of VS Code's own commit hover, which only shows on VS Code's own lists. Pictures of people and links to GitHub are left out, since they need the network, and so are buttons, since they would block the rows below. Names and hashes aren't blue, because they can't be clicked.
 - Changes are counted when a commit is hovered. Counting them for the whole graph would compare hundreds of commits each time. In a clone that left files out, nothing is counted if that takes a download.
 
 ## Branch switcher
@@ -62,7 +62,7 @@ What was chosen, and why, for everything that still applies. What was tried and 
 ## Live refresh
 
 - The end of a `git` command in the terminal refreshes at once: about 0.4 s from Git finishing to the graph showing it. Watcher events wait until files have been quiet for 250 ms.
-- While something that moves commits one at a time runs in the terminal, watchers wait for it, for up to 10 seconds. Otherwise each step would show, and what became of each commit would be lost.
+- While something that moves commits one at a time runs in the terminal, the graph waits for it, for up to 10 seconds. Otherwise each step would show, and what became of each commit would be lost. That is decided when a graph is about to be shown, because a read can have started for any reason, such as a background fetch that ended.
 - A read stops after asking for HEAD, the refs and what is in progress if all of that is as it was: commits never change, so neither would the graph.
 - What is on screen, the repo it came from and the repo offered beside it are replaced together, once a read is complete.
 - When the terminal isn't in any open repo, the graph stays on the repo it was showing. If it is in one that VS Code hasn't opened, a link says so. It isn't opened by itself, because that also adds it to Source Control.

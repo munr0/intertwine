@@ -96,8 +96,8 @@ export type ToWebview =
 	| { type: 'empty'; text: string; open?: string }
 	/** The commit whose changes can be seen in the editor, if there is one. */
 	| { type: 'opened'; hash?: string }
-	/** How much a commit changed. */
-	| { type: 'counted'; hash: string; size: Size };
+	/** How much a commit changed, if that could be counted. */
+	| { type: 'counted'; hash: string; size?: Size };
 
 /** Sent by the webview. */
 export type FromWebview =

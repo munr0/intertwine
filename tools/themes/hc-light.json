@@ -33,6 +33,7 @@
 		"--vscode-scmGraph-historyItemHoverAdditionsForeground": "#374e06",
 		"--vscode-scmGraph-historyItemHoverDeletionsForeground": "#ad0707",
 		"--vscode-sideBar-background": "#ffffff",
+		"--vscode-textCodeBlock-background": "#f2f2f2",
 		"--vscode-textLink-foreground": "#0f4a85"
 	}
 }

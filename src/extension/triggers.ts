@@ -1,10 +1,13 @@
 import * as vscode from 'vscode';
 import { isMidway, type GitDirs } from '../core/graph.ts';
+import type { Operation } from '../protocol.ts';
 
 /** Git writes many files per command. Wait until it has been quiet for this long. */
 const QUIET = 250;
 /** But never put a refresh off for longer than this, such as while an editor is open for a rebase. */
 const LONGEST = 10_000;
+/** These move commits one at a time. */
+const stepwise = new Set<Operation | undefined>(['rebase', 'am', 'cherry-pick', 'revert']);
 
 const isGit = (command: string) => /^\s*(&\s*)?(["']?)([^"'\s]*[\\/])?git(\.exe)?\2(\s|$)/i.test(command);
 
@@ -18,8 +21,8 @@ export class Triggers implements vscode.Disposable {
 	private readonly running = new Map<vscode.Terminal, vscode.TerminalShellExecution>();
 	private timer?: NodeJS.Timeout;
 	private dirs?: GitDirs;
-	/** When the oldest change that is still waiting came in. */
-	private waiting = 0;
+	/** When a `git` command started, or the graph was last shown since. */
+	private since = 0;
 
 	/** `ran` hears of each `git` command that worked, and `typed` of each that starts in the terminal in use. */
 	constructor(refresh: (restart: boolean) => void, ran: (command: string) => void, typed: () => void) {
@@ -30,6 +33,7 @@ export class Triggers implements vscode.Disposable {
 			vscode.window.onDidStartTerminalShellExecution(({ terminal, execution }) => {
 				if (!isGit(execution.commandLine.value)) return;
 				this.running.set(terminal, execution);
+				this.since = Date.now();
 				// Others can be a tool's, at work on its own.
 				if (terminal === vscode.window.activeTerminal) this.typed();
 			}),
@@ -47,6 +51,19 @@ export class Triggers implements vscode.Disposable {
 	/** Whether a `git` command is running in a terminal. */
 	get busy(): boolean {
 		return this.running.size > 0;
+	}
+
+	/**
+	 * Whether a command is still moving commits one at a time. Showing each step would hide what became of them.
+	 * `operation` is what a graph was in the middle of when it was read, which can be over by now.
+	 */
+	unsettled(operation?: Operation): boolean {
+		return this.busy && Date.now() - this.since < LONGEST && (stepwise.has(operation) || !!this.dirs && isMidway(this.dirs.dir));
+	}
+
+	/** The graph has been shown. */
+	shown(): void {
+		this.since = Date.now();
 	}
 
 	/** Watches the files that change with every commit, fetch, switch and rebase. */
@@ -68,18 +85,15 @@ export class Triggers implements vscode.Disposable {
 
 	/** For events that come in bursts, or before Git is done. */
 	soon(): void {
-		this.waiting ||= Date.now();
 		clearTimeout(this.timer);
 		this.timer = setTimeout(() => {
-			// A running rebase moves commits one at a time. Showing each step would hide what became of them.
-			if (this.busy && this.dirs && isMidway(this.dirs.dir) && Date.now() - this.waiting < LONGEST) this.soon();
+			if (this.unsettled()) this.soon();
 			else this.now(false);
 		}, QUIET);
 	}
 
 	private now(restart: boolean): void {
 		clearTimeout(this.timer);
-		this.waiting = 0;
 		this.refresh(restart);
 	}
 

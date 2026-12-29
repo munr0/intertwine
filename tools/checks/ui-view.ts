@@ -62,7 +62,7 @@ check('hovering shows the details in a real window', async () => {
 	await graph.locator(`.row[data-id="${commits.get('F4')}"]`).hover();
 	await until('the details, with how much it changed', async () => {
 		const text = await graph.locator('#details').innerText();
-		return text.includes(commits.get('F4')!) && text.includes(' · 1 file +1');
+		return text.includes(commits.get('F4')!.slice(0, 7)) && text.includes('1 file changed, 1 insertion(+)');
 	});
 	await window.leaveGraph();
 	await graph.locator('#details').waitFor({ state: 'hidden' });

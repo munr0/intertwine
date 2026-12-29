@@ -81,8 +81,13 @@ check('a rebase slides every commit to its new place in a real window', async ()
 check('a slow rebase is one movement too, not a show of its steps', async () => {
 	git(dir, 'reset', '-q', '--hard', 'ORIG_HEAD');
 	await until('the reset to show', () => graph.evaluate(hash => !!document.querySelector(`#dots > [data-id="${hash}"]:not(.leaving)`) && !document.querySelector('.moving'), git(dir, 'rev-parse', 'HEAD')));
-	// Half a second between commits, long enough for the files to seem quiet.
-	const frames = await record(() => window.type('git rebase -q --exec "sleep 0.5" origin/main'));
+	// A second between commits, long enough for the files to seem quiet.
+	const frames = await record(async () => {
+		await window.type('git rebase -q --exec "sleep 1" origin/main');
+		// Any changed setting reads the graph again, as a background fetch that ends just then does.
+		await window.settings({ 'intertwine.fetchInterval': 60 });
+		assert(git(dir, 'status').includes('rebase in progress'), 'the rebase was over before the graph was read again');
+	});
 	const now = git(dir, 'rev-list', 'origin/main..HEAD').split('\n');
 	assert(!git(dir, 'status').includes('rebase in progress'), 'it moved before the rebase was done');
 	for (const hash of now) assert(frames.every(frame => frame.dots[hash]?.scale === 1), `${hash.slice(0, 9)} did not slide`);
