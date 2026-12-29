@@ -73,6 +73,8 @@ check('the commit in the editor is marked in the graph, and its menu copies the 
 	await graph.locator(`.row[data-id="${commits.get('F3')}"]`).click();
 	await until('F3 to be marked', async () => JSON.stringify(await marked()) === JSON.stringify([commits.get('F3')]));
 	await diffLoaded(page);
+	// From the editor, a right-click also moves the keyboard here. When that comes after the menu, VS Code closes it again.
+	await focusGraph();
 	await graph.locator(`.row[data-id="${commits.get('F2')}"]`).click({ button: 'right' });
 	const item = page.locator('.context-view .action-label', { hasText: 'Copy Commit Hash' });
 	await until('the menu, with only that', async () => JSON.stringify(await page.locator('.context-view .action-label:visible').allInnerTexts()) === '["Copy Commit Hash"]');
