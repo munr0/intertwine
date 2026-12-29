@@ -1,7 +1,7 @@
 {
   "name": "intertwine",
-  "displayName": "Intertwine",
-  "description": "A live, animated commit graph of only the branches entangled with yours, beside a Git terminal.",
+  "displayName": "Intertwine – Git Graph",
+  "description": "A live, animated Git graph of only the branches entangled with yours. You type the commands, it draws what happens.",
   "version": "0.0.1",
   "publisher": "munr0",
   "icon": "media/logo.png",
@@ -13,7 +13,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "https://github.com/munr0/intertwine.git"
+    "url": "https://github.com/munr0/vscode-intertwine.git"
   },
   "engines": {
     "vscode": "^1.93.0"
@@ -24,10 +24,15 @@
   ],
   "keywords": [
     "git",
-    "graph",
+    "git graph",
+    "commit graph",
+    "git log",
+    "git history",
     "branch",
     "rebase",
-    "terminal"
+    "source control",
+    "terminal",
+    "visualization"
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [
