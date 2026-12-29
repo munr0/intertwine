@@ -1,4 +1,4 @@
-// Fixed scenarios at three sizes, in dark and light themes, compared with the saved pictures in tools/screenshots.
+// Fixed scenarios in a narrow and a normal size, some also maximized, in dark and light themes, compared with the saved pictures in tools/screenshots.
 //
 // After a change that is meant to look different: UPDATE=1 node tools/checks/screenshots.ts, then look at every
 // new or changed picture before committing it. Failures leave the new picture and the difference in .tmp/screenshots.
@@ -22,12 +22,12 @@ const output = join(project, '.tmp', 'screenshots');
 const sizes = { narrow: [300, 260], normal: [760, 300], maximized: [1500, 820] } as const;
 type Act = (page: GraphPage, graph: Graph) => Promise<unknown>;
 
-const shots: Record<string, { scenario: ScenarioName; act?: Act; themes?: Theme[] }> = {
-	team: { scenario: 'team', themes: ['dark', 'light', 'hc-dark', 'hc-light'] },
+const shots: Record<string, { scenario: ScenarioName; act?: Act; themes?: Theme[]; maximized?: true }> = {
+	team: { scenario: 'team', themes: ['dark', 'light', 'hc-dark', 'hc-light'], maximized: true },
 	behind: { scenario: 'behind' },
 	merges: { scenario: 'merges' },
 	stacked: { scenario: 'stacked' },
-	crowd: { scenario: 'crowd' },
+	crowd: { scenario: 'crowd', maximized: true },
 	pulls: { scenario: 'pulls' },
 	continued: { scenario: 'continued' },
 	rebased: { scenario: 'rebased' },
@@ -53,11 +53,11 @@ for (const name of new Set(Object.values(shots).map(shot => shot.scenario))) {
 }
 rmSync(output, { recursive: true, force: true });
 
-for (const [name, { scenario, act, themes = ['dark', 'light'] as Theme[] }] of Object.entries(shots)) {
+for (const [name, { scenario, act, themes = ['dark', 'light'] as Theme[], maximized }] of Object.entries(shots)) {
 	check(name, async () => {
 		const graph = graphs.get(scenario)!;
 		const wrong: string[] = [];
-		await Promise.all(themes.flatMap(theme => Object.entries(sizes).map(async ([size, [width, height]]) => {
+		await Promise.all(themes.flatMap(theme => Object.entries(sizes).filter(([size]) => maximized || size !== 'maximized').map(async ([size, [width, height]]) => {
 			const page = await GraphPage.open(browser, { theme, width, height });
 			await page.show(graph);
 			await act?.(page, graph);

@@ -1,6 +1,6 @@
 // Reads the graph: which branches are entangled with the selected one, and every commit that shows it.
 //
-// The rules are defined by the plain queries in SPEC.md, section 12. This uses faster equivalents,
+// The rules are defined by the plain queries in SPEC.md, section 11. This uses faster equivalents,
 // and `verify` compares the two on random repos.
 
 import { existsSync, readFileSync } from 'node:fs';

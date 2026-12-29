@@ -1,4 +1,4 @@
-// The core compared with the plain queries in SPEC.md, section 12, on random repos.
+// The core compared with the plain queries in SPEC.md, section 11, on random repos.
 
 import { join } from 'node:path';
 import { assert, check, equal, run } from '../check.ts';

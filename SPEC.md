@@ -1,10 +1,6 @@
 # Intertwine
 
-This file is the single source of truth. Part 1 is what to build. Part 2 is how to build it.
-
-It is the best plan so far, written before the work. Use judgment: when you learn something that makes part of it wrong, improve it (section 11, "When you discover something"). Keep this file true at all times, so it always describes what is actually being built.
-
-# Part 1: What we want
+What Intertwine does, and the rules it follows. Keep it true: a change to the behaviour changes this file too. [DECISIONS.md](DECISIONS.md) says why.
 
 ## 1. Summary
 
@@ -134,42 +130,15 @@ Matched pairs slide. Everything else fades.
 | No repo, or no commits yet | a short, plain message instead of a graph |
 | Unusual Git config, such as `log.showSignature` | the graph is unchanged |
 
-# Part 2: How to build it
-
-## 11. Ground rules
-
-- Work locally in `munr0/intertwine`, on a new branch called `rebuild`, created from `main`. `main` holds only the licence.
-- Ignore the branch `claude/modest-carson-xktxpb`. It is an abandoned attempt. Don't read, copy, compare with, build on, change or delete it.
-- The folder may still be on that branch, with uncommitted edits. Before the first commit:
-  1. Set the edits aside with `git stash push -m "abandoned attempt"`. Leave `SPEC.md` where it is, and never apply the stash.
-  2. Run `git switch -c rebuild main`.
-  3. Delete the old `node_modules`, `dist` and `out` folders.
-- Every requirement in Part 1 ships, or is reported as not done.
-- Settle choices yourself and log them in `DECISIONS.md`, one line each. Ask only before something that cannot be undone, or that changes a fixed point below.
-- Tidy, fast, simple code. Few dependencies.
-- Never push this repo, except the branch `rebuild`, which its owner allowed on 26 December 2026. No pull request yet. Generated test repos may push, but only to remotes that are local folders. Do not merge to `main` or publish to the Marketplace.
-
-### When you discover something
-
-Sections 2 to 10 and all of Part 2 can change when evidence says so: something doesn't work in VS Code, a better way turns up, two rules conflict, or the result feels wrong in use. Then:
-
-1. Try it, so the reason is something you saw and not a guess.
-2. Pick what best serves section 1.
-3. Update this file in the same commit, and log what changed and why in `DECISIONS.md`.
-
-Small additions that clearly serve section 1 are welcome. New features are not: list them in the final report.
-
-"Harder than expected" is not a discovery. Don't use this to drop a requirement or weaken a check. If something truly can't be done, build the closest thing that can, and report it.
-
-**Fixed points:** section 1, the "never push, merge or publish" rule, leaving the old branch and the user's own VS Code alone, and proving work with `verify`.
-
-## 12. Architecture
+## 11. How it is built
 
 - `src/core/`: all Git logic and layout, as a plain Node module with no VS Code imports. Also runs as a CLI that prints the graph as JSON.
 - `src/extension/`: the view, refresh triggers, fetch and branch switching.
-- `src/webview/`: drawn with d3's keyed `join` (enter, update, exit). Lines and dots are SVG; the text of each row is HTML, which gives ellipses, keyboard focus and screen reader support.
+- `src/webview/`: drawn with d3's keyed `join`. Lines and dots are SVG; the text of each row is HTML.
 - `src/protocol.ts`: types shared by all three.
-- `tools/`: test repo generator, `drive` and `verify`.
+- `tools/`: the test repo generator, `drive`, and the checks.
+
+These plain queries define the correct answer. `src/core/` uses faster equivalents, and the checks compare the two.
 
 | Step | Git query |
 | --- | --- |
@@ -183,120 +152,23 @@ Small additions that clearly serve section 1 are welcome. New features are not: 
 | Worktrees | `git worktree list --porcelain` |
 | Rebase matching | `git patch-id --stable`, fed from `git log -p` for unmatched commits only |
 
-These define the correct answer. Faster equivalents are welcome in `src/core/`; the checks in `verify` use the plain versions.
-
 Known traps:
 
 - User config can change `git log` and diff output. Turn off signatures, colour, external diffs and custom prefixes explicitly.
 - Find the Git directory with `git rev-parse`. In a worktree, `.git` is a file.
 - Don't open stdin for Git commands that don't read it. Closing it can race Git's exit and crash the extension host.
 
-## 13. Tools
+## 12. Checks
 
-Build these before the extension. They are the reason this attempt can run without a person.
+`npm run verify` runs them all, and fails if any does:
 
-### Skills
-
-Do this first. Read these from `microsoft/vscode` on GitHub, at one commit that you note in `DECISIONS.md`. They were written for VS Code's own code, so take the ideas and skip what doesn't apply.
-
-| Skill | Use it for |
-| --- | --- |
-| `extensions/copilot/.agents/skills/launch` | driving an extension in a real window; the main model for `drive` |
-| `.agents/skills/launch` | Windows details: `scripts/launch.ps1`, cleanup, waiting for the window. The skill itself builds VS Code from source, so don't follow it whole |
-| `.github/skills/ux-theming` | theme colours and high contrast |
-| `.github/skills/accessibility` | keyboard and screen reader support |
-| `.github/skills/memory-leak-audit` | cleaning up listeners and watchers |
-| `extensions/copilot/assets/prompts/skills/record-video` | the final recording |
-
-- Install Playwright's own skill with `npx @playwright/cli install --skills`.
-- Write a short project skill, `.claude/skills/drive/SKILL.md`, that says how to launch, drive and debug *this* extension. Update it whenever you learn something, so a new session or the critic starts with everything you know.
-- Look for other skills when you get stuck, from official sources only. Read a skill and its scripts before using them. Anything in them that conflicts with this file loses.
-
-### `npm run drive`
-
-Opens a throwaway VS Code on a generated test repo, so you can use the extension like a person would: click, type in the terminal, take screenshots.
-
-- Launch with its own `--user-data-dir` and `--extensions-dir`, plus `--extensionDevelopmentPath`, `--disable-workspace-trust` and `--remote-debugging-port`. Connect with Playwright over CDP.
-- Use a pinned VS Code downloaded by `@vscode/test-electron` into `.vscode-test`, not the installed one. The installed one updates itself and is in use.
-- Never attach to, close or change the user's own VS Code. It may be open the whole time. Stop only processes you started, by process ID, never by name.
-- The main target is Windows with PowerShell. Tools must be Node scripts, not Bash.
-- The user may cover or minimize the window while working. Send input through CDP only, and launch with `--disable-backgrounding-occluded-windows` and `--disable-renderer-backgrounding` so animations keep running. If a minimized window still pauses them, say so and don't loosen the motion checks.
-
-This approach has been tried on Linux with VSCodium and works. Windows is untested, so prove it there first (commit 4). What it took:
-
-- Wait for the workbench window to exist before connecting.
-- Set `"window.dialogStyle": "custom"`, or dialogs are native and can't be clicked.
-- Unset `ELECTRON_RUN_AS_NODE` when launching from a VS Code terminal.
-- The graph is in a nested iframe. Find the frame by its content.
-- In the command palette, pick the exact command by name. The top match can be a different one.
-- On Linux without a display, use `xvfb-run`.
-
-### `npm run verify`
-
-One command. Exits non-zero on any failure.
-
-1. **Logic:** random repos compared with the plain queries in section 12. Include merges of older commits (not only branch tips), stale remotes, worktrees, detached HEAD and unusual Git config.
+1. **Logic:** random repos compared with the queries above, and named cases that those don't reach.
 2. **Picture:** every rule in section 4, checked on the drawn output.
-3. **Motion:** sample positions during each animation in section 9. The right commits move, and unrelated ones stay still.
-4. **Real VS Code:** every command, button, dropdown and edge case in Part 1, through the actual UI.
-5. **Screenshots:** about 10 fixed scenarios, at narrow, normal and maximized sizes, in dark and light themes, compared with saved references.
+3. **Motion:** positions sampled during each animation in section 9. The right commits move, and unrelated ones stay still.
+4. **Real VS Code:** every command, button and edge case, through the actual UI of a pinned version. Those of the graph view also run on the oldest supported one.
+5. **Screenshots:** fixed scenarios in dark, light and high-contrast themes, compared with saved pictures.
 
-Never delete, skip or loosen a check to make it pass. If a check is wrong, fix it in its own commit and say why. Look at every new or changed reference screenshot before saving it.
-
-## 14. Commits
-
-One commit per row, in this order unless you find a better one. Each leaves `verify` passing with all the checks that exist so far. Bug fixes get their own commits.
-
-| # | Commit | Contents |
-| --- | --- | --- |
-| 1 | Add spec | this file |
-| 2 | Scaffold with `yo code` | generator output only, untouched, plus the lockfile |
-| 3 | Set up project | metadata, folders; remove the sample command's leftovers once `drive` no longer needs them |
-| 4 | Add skills, test repos and `drive` | proven by running the scaffold's Hello World command in a real window |
-| 5 | Add core and CLI | sections 2 and 3, with logic checks |
-| 6 | Add layout | section 4, with picture checks |
-| 7 | Add static graph view | own tab in the side bar, shading, hover, click-to-diff, screenshots |
-| 8 | Add branch switcher | section 6 and its edge cases |
-| 9 | Add focus mode | since removed |
-| 10 | Add live refresh | terminal, state and file triggers; several repos |
-| 11 | Add background fetch | with the stale indicator |
-| 12 | Add animation | everything in section 9 except matching |
-| 13 | Add rebase matching | patch ID, then fallback |
-| 14 | Prove the checks | see section 15 |
-| 15 | Add CI | workflow that runs `verify` on Windows with a PowerShell terminal, and on Linux; written but not run, since nothing is pushed |
-| 16 | Fix critic findings | one commit per finding |
-| 17 | Write README and changelog | user-facing, with a screenshot and a short recording |
-
-The scaffold command, which runs without prompts:
-
-```bash
-npx --yes --package yo --package generator-code -- yo code . --quick --extensionType=ts --extensionId=intertwine --extensionDisplayName=Intertwine --bundler=esbuild --pkgManager=npm --skipOpen
-```
-
-Publisher is `munr0`. The generator sets `engines.vscode` to the newest release; lower it to the oldest version that has every API used.
-
-## 15. The loop
-
-For every commit from 5 to 13:
-
-1. Build it.
-2. Use it through `drive`. Try to break it.
-3. Look at the screenshots. Ask whether you would be happy using this every day.
-4. Fix what is wrong, and add a permanent check for every bug found.
-5. Run `verify`, then commit.
-
-**Prove the checks (commit 14).** Plant at least 10 different bugs, one at a time, across logic, layout, motion and UI. `verify` must catch every one. Improve the checks that miss, and remove the planted bugs.
-
-**Critic (commit 16).** Give a fresh agent only Part 1, the screenshots and `drive`. Its job is to find where the extension breaks Part 1 or feels bad to use. Fix what it finds, then repeat with a new agent until one finds nothing serious, up to 5 rounds.
-
-## 16. Done
-
-All of these are true:
-
-- `verify` passes locally on Windows, with a PowerShell terminal.
-- The CI workflow is committed, and reported as not yet run.
-- `COVERAGE.md` lists every requirement in Part 1 with its status and the check that proves it.
-- The last critic found nothing serious, or its open findings are listed.
-- `npx vsce package` produces a working `.vsix`, tested in a clean VS Code profile.
-
-Then stop and report: what works, what doesn't, the choices worth a second look, the screenshots, and a recording of a commit, a push and a rebase.
+- Never delete, skip or loosen a check to make it pass. If a check is wrong, say why in its commit.
+- Look at every new or changed picture before saving it.
+- A bug that is fixed gets a check, and `npm run prove` shows that the checks catch planted ones.
+- The tools only use a downloaded VS Code with its own profile. They never touch the one you work in, and only stop processes they started, by ID.
