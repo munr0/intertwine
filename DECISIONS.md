@@ -230,3 +230,4 @@ The owner was happy with the tool, and asked what was over-built. What the secti
 - Changes are counted when a commit is hovered, not when the graph is read, since that would compare hundreds of commits each time. In a clone that left files out, nothing is counted if that takes a download.
 - The headless page has a fixed date, so that "2 days ago" stays true in the checks and the saved pictures.
 - Checks that went with what was removed: `ui-focus`, `ui-oldest-focus`, two about keybindings in `documents`, and the parts about Space and Shift+Down.
+- **A new icon, picked by the owner:** a branch that passes behind a straight one. In the old one, the crossing lines ran into each other. The Marketplace gets the same mark on near-black, white with a blue branch, as yours is in the graph. A blue tile with a gradient and an amber branch was too busy. `node tools/logo.ts` makes its PNG.

@@ -4,6 +4,11 @@
   "description": "A live, animated commit graph of only the branches entangled with yours, beside a Git terminal.",
   "version": "0.0.1",
   "publisher": "munr0",
+  "icon": "media/logo.png",
+  "galleryBanner": {
+    "color": "#1b1b1f",
+    "theme": "dark"
+  },
   "license": "MIT",
   "type": "module",
   "repository": {
