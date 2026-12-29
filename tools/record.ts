@@ -1,4 +1,4 @@
-// Makes the GIF for the README, from the real extension in a real window: node tools/record.ts
+// Makes the GIF and the still for the README, from the real extension in a real window: node tools/record.ts
 // Needs ffmpeg on the PATH.
 
 import { spawnSync } from 'node:child_process';
@@ -156,6 +156,9 @@ await sleep(1500);
 const times: number[] = [];
 /** How wide a frame is, in the units of `size`. Its number of pixels also depends on the display. */
 const widths: number[] = [];
+/** The frame for the still, and the part of it that has the graph. */
+let still = 0;
+const sideBar = (await page.locator('.part.sidebar').boundingBox())!;
 const nameOf = (i: number) => `${String(i).padStart(5, '0')}.jpg`;
 // Not Playwright's own recorder: on a scaled display the page can be 1000.00006 pixels wide, and it drops every such frame.
 const recorder = await page.context().newCDPSession(page);
@@ -189,6 +192,7 @@ try {
 	await showsSubject(graph, 'Test empty password');
 	await sleep(1000);
 	await type(page, 'git rebase -q origin/main', 2300);
+	still = times.length - 1;
 	// Still on the old version.
 	await pointer.to(teammate, 230, 600);
 	await teammate.hover();
@@ -217,4 +221,6 @@ const crop = [...new Map(widths.map((width, i) => [pixels[i], width]))].reduce((
 const steady = join(film, 'steady.mkv');
 ffmpeg('-f', 'concat', '-i', join(film, 'list.txt'), '-vf', `crop='${size.width}*${crop}':'${size.height}*${crop}':0:0,scale=${size.width}:${size.height}:flags=lanczos,format=gbrp`, '-c:v', 'ffv1', '-fps_mode', 'passthrough', steady);
 ffmpeg('-i', steady, '-vf', 'fps=25,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle', join(media, 'demo.gif'));
+// Only the graph, in as many pixels as the display has.
+ffmpeg('-i', join(film, nameOf(still)), '-vf', `crop=${[sideBar.width, sideBar.height, sideBar.x, sideBar.y].map(size => `iw*${size / widths[still]}`).join(':')}`, join(media, 'rebased.png'));
 process.exit();

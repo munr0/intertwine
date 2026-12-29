@@ -1,16 +1,34 @@
-# Intertwine
+<h1><img src="media/logo.png" height="24"> Intertwine</h1>
 
-A Visual Studio Code extension that draws a live, animated commit graph of only the branches tangled up with yours, right beside your Git terminal.
+A Visual Studio Code extension that draws a live Git graph of just the branches tangled up with yours, right beside your terminal.
 
-Most graphs show every branch in the repo, or only your own. Neither answers the question that matters before you push, merge or rebase: *whose work is entangled with mine right now, and what state is it in?* Intertwine shows trunk, your branch, and any branch that shares unmerged commits with it. Everything else stays hidden.
+Most graphs show every branch in the repo, or only your own. Neither answers the question that matters before you push, merge or rebase: *whose work is tangled up with mine, and what state is it in?* Intertwine shows trunk, your branch, and any branch that shares unmerged commits with it. Everything else stays hidden.
 
 <img src="media/demo.gif" width="1000" alt="A Git command in the terminal opens the graph beside the code. The graph reacts to a switch to another branch, a commit, a push, a teammate's new commit, and a rebase that leaves the teammate on the old commits. A click brings the files back">
 
-You type Git commands as usual, and the graph reacts within a second. What teammates push shows up by itself. After a rebase, each commit slides to its new place, so you can see what became of it – and, until you push again, who is still on the old version.
+> Intertwine is written and maintained by AI agents. I decide what it does and how it should feel; they write the code and the tests that keep it honest.
 
-## Reading the graph
+## Features
 
-Every commit shows where it is, not only the branch labels:
+- See which commits are pushed, local only, or only on the remote
+- Run Git commands as usual – the graph opens by itself, and reacts within a second
+- Watch each commit slide to its new place in a rebase
+- Spot who is still on your old commits before you force-push
+- Switch branches from a dropdown, with **Stash & Switch** when changes are in the way
+
+Fetches quietly in the background, follows your terminal between repos, folds long stretches of history, and works in light, dark and high-contrast themes.
+
+## Usage
+
+### Open the graph
+
+Run any Git command in the terminal (`git status` is enough), or click the Intertwine icon in the side bar. Your keyboard stays in the terminal. Click the icon again to hide the graph.
+
+Only the terminal you're using counts, so an AI agent running Git in another one won't switch your side bar.
+
+### Read the graph
+
+Trunk is the grey line on the left, and your branch is the blue one beside it. Each commit shows where it is:
 
 | Looks | Means |
 |-|-|
@@ -18,39 +36,30 @@ Every commit shows where it is, not only the branch labels:
 | Dashed | Local only – not pushed yet |
 | Faint | Remote only – someone else's, or not pulled yet |
 
-- Trunk is the grey line on the left, your branch is the blue one beside it.
-- Long stretches of trunk that nobody's branch touches fold into one row. Click it to unfold.
-- A short stub on a trunk commit means it merged a branch that has nothing to do with yours.
-- Hover a commit for its details and how much it changed, or click it to see its changes in the multi-file diff. Right-click it, or press <kbd>Ctrl</kbd>+<kbd>C</kbd>, to copy its hash.
+Rows like **11 commits on origin/main** are folded history; click one to open it. A short stub on a trunk commit means it merged a branch that has nothing to do with yours.
 
-A branch is related if it shares at least one commit with yours, or with what you have pushed, that isn't on trunk yet. That covers people who branched off your work, and people whose unmerged work you rebased onto.
+### Rebase pushed work
 
-After you rebase or amend pushed work, the old commits stay on your `origin/` branch until you push again. They fold into one faint row, but anything a teammate has added there gets a row of its own – look for one before you force-push.
+After a rebase or an amend, your old commits stay on the remote until you push again. Copies that nobody has built on fold into one faint row. If a teammate's branch still grows from one, like Sam's here, both stay in view – look for that before you force-push.
 
-## Usage
+<img src="media/rebased.png" width="370" alt="After a rebase, your commits are dashed at the top, and a teammate's faint branch still grows from the old copies below">
 
-### Open the graph
+### Look at a commit
 
-Click the Intertwine icon in the side bar, or just run a Git command in the terminal: `git status` is enough. The keyboard stays in the terminal. Click the icon again to hide the graph.
-
-Only the terminal you're using counts, so an AI agent running Git in another one won't switch your side bar.
+Hover it for the details, or click it to see its changes. Right-click it, or press <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd> on macOS), to copy its hash. <kbd>↑</kbd>, <kbd>↓</kbd> and <kbd>Enter</kbd> work too.
 
 ### Switch branches
 
-Pick a branch in the dropdown at the top left to check it out, or use `git switch` in the terminal – both stay in sync. If you `cd` to a worktree that VS Code hasn't opened, a link beside the dropdown shows it. If uncommitted changes are in the way, **Stash & Switch** puts them aside; `git stash pop` brings them back.
-
-### From the keyboard
-
-<kbd>↑</kbd> and <kbd>↓</kbd> move between commits, and <kbd>Enter</kbd> opens one or toggles a fold. In the branch dropdown, the arrow keys only browse. <kbd>Enter</kbd> checks the branch out.
+Pick a branch in the dropdown at the top, or use `git switch` in the terminal – both stay in sync. If uncommitted changes are in the way, **Stash & Switch** puts them aside, and `git stash pop` brings them back.
 
 ## Settings
 
-- `intertwine.trunk` – the branch that others are merged into, such as `main` or `origin/develop` (default: the default branch of `origin`, then `main`, then `master`; in a fork whose local `main` follows the original repo, that one)
+- `intertwine.trunk` – the branch that others are merged into, such as `main` or `origin/develop` (default: found for you, also in a fork)
 - `intertwine.trunkContext` – how many trunk commits to show below the oldest one your branches touch (default: 10)
 - `intertwine.openOnGitCommand` – show the graph when you run a Git command in the terminal (default: on)
 - `intertwine.fetchInterval` – minutes between background fetches while the graph is visible, or 0 for none (default: 5)
 
-Background fetches never ask for a password. If a remote needs one, the fetch fails quietly and a small note says so.
+Background fetches never ask for a password. If a remote needs one, a small note says the fetch failed.
 
 ## Development
 
@@ -59,7 +68,6 @@ npm ci
 npm run build
 npm run drive -- start team   # try it in a throwaway VS Code, on a generated repo
 npm run verify                # every check, about three minutes
-npm run prove                 # plant bugs, to check the checks
 ```
 
-`verify` downloads its own copies of VS Code and Chromium into `.vscode-test`, and never touches yours. [SPEC.md](SPEC.md) says what this is meant to be, and [DECISIONS.md](DECISIONS.md) why it is the way it is.
+[SPEC.md](SPEC.md) says what it should do, and [DECISIONS.md](DECISIONS.md) why it is the way it is.
